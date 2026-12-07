@@ -1,0 +1,318 @@
+import Foundation
+import CoreGraphics
+import ImageIO
+#if canImport(ImagePlayground)
+import ImagePlayground
+#endif
+
+/// AI 生图服务
+enum AIProvider: String, CaseIterable, Identifiable {
+    case apple, zhipu, siliconflow, openai, gemini
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .apple: return L("ai.provider.apple")
+        case .zhipu: return L("ai.provider.zhipu")
+        case .siliconflow: return L("ai.provider.siliconflow")
+        case .openai: return "OpenAI"
+        case .gemini: return "Google Gemini"
+        }
+    }
+
+    /// 申请 API Key 的网址
+    var keyURL: URL? {
+        switch self {
+        case .apple: return nil
+        case .zhipu: return URL(string: "https://open.bigmodel.cn/usercenter/apikeys")
+        case .siliconflow: return URL(string: "https://cloud.siliconflow.cn/account/ak")
+        case .openai: return URL(string: "https://platform.openai.com/api-keys")
+        case .gemini: return URL(string: "https://aistudio.google.com/apikey")
+        }
+    }
+
+    var needsKey: Bool { self != .apple }
+    var hasKey: Bool { !needsKey || !Keychain.get(rawValue).isEmpty }
+}
+
+/// 宠物画风预设
+enum PetArtStyle: String, CaseIterable, Identifiable {
+    case cartoon, sticker, clay3D, pixel, chibi, watercolor, sketch
+    var id: String { rawValue }
+
+    var title: String { L("ai.style.\(rawValue)") }
+
+    var prompt: String {
+        switch self {
+        case .cartoon: return "cute kawaii cartoon, bold clean outlines, soft flat colors"
+        case .sticker: return "glossy emoji sticker, thick white outline, vibrant colors"
+        case .clay3D: return "3D render, soft clay / vinyl toy look, gentle studio lighting"
+        case .pixel: return "pixel art game sprite, crisp pixels, limited retro palette"
+        case .chibi: return "anime chibi, big sparkling eyes, pastel colors"
+        case .watercolor: return "soft watercolor illustration, delicate edges"
+        case .sketch: return "hand-drawn pencil sketch with light color wash"
+        }
+    }
+
+    #if canImport(ImagePlayground)
+    @available(macOS 15.4, *)
+    var appleStyle: ImagePlaygroundStyle {
+        switch self {
+        case .cartoon, .clay3D: return .animation
+        case .sticker: return .emoji
+        case .pixel, .chibi, .watercolor: return .illustration
+        case .sketch: return .sketch
+        }
+    }
+    #endif
+}
+
+enum AIError: LocalizedError {
+    case missingKey(AIProvider)
+    case appleUnavailable
+    case unsupportedLanguage
+    case server(String)
+    case noImage
+
+    var errorDescription: String? {
+        switch self {
+        case .missingKey(let p): return L("ai.err.missingKey", p.displayName)
+        case .appleUnavailable: return L("ai.err.appleUnavailable")
+        case .unsupportedLanguage: return L("ai.err.language")
+        case .server(let msg): return L("ai.err.server", msg)
+        case .noImage: return L("ai.err.noImage")
+        }
+    }
+}
+
+enum AIImageGenerator {
+    static let providerKey = "aiProvider"
+    static let openAIModelKey = "openAIModel"
+    static let openAIBaseKey = "openAIBaseURL"
+    static let geminiModelKey = "geminiModel"
+    static let zhipuModelKey = "zhipuModel"
+    static let siliconModelKey = "siliconflowModel"
+
+    static let defaultOpenAIModel = "gpt-image-1"
+    static let defaultOpenAIBase = "https://api.openai.com/v1"
+    static let defaultGeminiModel = "gemini-2.5-flash-image"
+    static let defaultZhipuModel = "cogview-3-flash"
+    static let defaultSiliconModel = "Kwai-Kolors/Kolors"
+
+    static func registerDefaults() {
+        // 中国大陆地区默认使用免费的国内模型
+        let inChina = Locale.current.region?.identifier == "CN"
+        UserDefaults.standard.register(defaults: [
+            providerKey: inChina ? AIProvider.zhipu.rawValue : AIProvider.apple.rawValue,
+            openAIModelKey: defaultOpenAIModel,
+            openAIBaseKey: defaultOpenAIBase,
+            geminiModelKey: defaultGeminiModel,
+            zhipuModelKey: defaultZhipuModel,
+            siliconModelKey: defaultSiliconModel,
+        ])
+    }
+
+    static var appleAvailable: Bool {
+        #if canImport(ImagePlayground)
+        if #available(macOS 15.4, *) { return true }
+        #endif
+        return false
+    }
+
+    /// 把用户的描述包装成适合「桌面宠物」的提示词
+    static func buildPrompt(_ description: String, style: PetArtStyle) -> String {
+        """
+        Design ONE cute desktop pet character: \(description).
+        Art style: \(style.prompt).
+        Full body, centered, facing the viewer, friendly expression, the whole character visible with some margin around it.
+        Plain solid white background, no scenery, no text, no watermark, no ground shadow.
+        """
+    }
+
+    static func generate(description: String, style: PetArtStyle, provider: AIProvider) async throws -> CGImage {
+        switch provider {
+        case .apple: return try await generateApple(description, style: style)
+        case .openai: return try await generateOpenAI(buildPrompt(description, style: style))
+        case .gemini: return try await generateGemini(buildPrompt(description, style: style))
+        case .zhipu: return try await generateZhipu(buildPrompt(description, style: style))
+        case .siliconflow: return try await generateSiliconFlow(buildPrompt(description, style: style))
+        }
+    }
+
+    // MARK: 智谱 CogView（免费模型 cogview-3-flash）
+    private static func generateZhipu(_ prompt: String) async throws -> CGImage {
+        let key = Keychain.get(AIProvider.zhipu.rawValue)
+        guard !key.isEmpty else { throw AIError.missingKey(.zhipu) }
+        let model = UserDefaults.standard.string(forKey: zhipuModelKey) ?? defaultZhipuModel
+        let url = URL(string: "https://open.bigmodel.cn/api/paas/v4/images/generations")!
+        let body: [String: Any] = ["model": model, "prompt": prompt, "size": "1024x1024"]
+        let json = try await send(jsonRequest(url, key: key, body: body))
+        return try await firstImage(in: json)
+    }
+
+    // MARK: 硅基流动（免费模型 Kwai-Kolors/Kolors）
+    private static func generateSiliconFlow(_ prompt: String) async throws -> CGImage {
+        let key = Keychain.get(AIProvider.siliconflow.rawValue)
+        guard !key.isEmpty else { throw AIError.missingKey(.siliconflow) }
+        let model = UserDefaults.standard.string(forKey: siliconModelKey) ?? defaultSiliconModel
+        let url = URL(string: "https://api.siliconflow.cn/v1/images/generations")!
+        let body: [String: Any] = [
+            "model": model,
+            "prompt": prompt,
+            "negative_prompt": "text, watermark, multiple characters, scenery, busy background, cropped body",
+            "image_size": "1024x1024",
+            "batch_size": 1,
+            "num_inference_steps": 25,
+            "guidance_scale": 7.5,
+        ]
+        let json = try await send(jsonRequest(url, key: key, body: body))
+        return try await firstImage(in: json)
+    }
+
+    private static func jsonRequest(_ url: URL, key: String, body: [String: Any]) throws -> URLRequest {
+        var req = URLRequest(url: url, timeoutInterval: 180)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return req
+    }
+
+    /// 兼容 {"data":[{url|b64_json}]} 与 {"images":[{url}]} 两种返回格式
+    private static func firstImage(in json: [String: Any]) async throws -> CGImage {
+        let items = (json["data"] as? [[String: Any]]) ?? (json["images"] as? [[String: Any]]) ?? []
+        guard let first = items.first else { throw AIError.noImage }
+        if let b64 = first["b64_json"] as? String, let data = Data(base64Encoded: b64) {
+            return try decode(data)
+        }
+        if let s = first["url"] as? String, let u = URL(string: s) {
+            let (data, _) = try await URLSession.shared.data(from: u)
+            return try decode(data)
+        }
+        throw AIError.noImage
+    }
+
+    // MARK: Apple Image Playground（本地、免费）
+    private static func generateApple(_ description: String, style: PetArtStyle) async throws -> CGImage {
+        #if canImport(ImagePlayground)
+        if #available(macOS 15.4, *) {
+            do {
+                let creator = try await ImageCreator()
+                let wanted = style.appleStyle
+                let chosen = creator.availableStyles.contains(wanted) ? wanted
+                    : (creator.availableStyles.first ?? .animation)
+                let concepts: [ImagePlaygroundConcept] = [.text("\(description), cute pet character, full body")]
+                for try await image in creator.images(for: concepts, style: chosen, limit: 1) {
+                    return image.cgImage
+                }
+                throw AIError.noImage
+            } catch let e as ImageCreator.Error {
+                switch e {
+                case .unsupportedLanguage: throw AIError.unsupportedLanguage
+                case .notSupported, .unavailable: throw AIError.appleUnavailable
+                default: throw AIError.server(String(describing: e))
+                }
+            }
+        }
+        #endif
+        throw AIError.appleUnavailable
+    }
+
+    // MARK: OpenAI（或任何兼容 OpenAI 的服务）
+    private static func generateOpenAI(_ prompt: String) async throws -> CGImage {
+        let key = Keychain.get(AIProvider.openai.rawValue)
+        guard !key.isEmpty else { throw AIError.missingKey(.openai) }
+        let d = UserDefaults.standard
+        let model = d.string(forKey: openAIModelKey) ?? defaultOpenAIModel
+        var base = d.string(forKey: openAIBaseKey) ?? defaultOpenAIBase
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: base + "/images/generations") else { throw AIError.server("Invalid URL") }
+
+        var body: [String: Any] = ["model": model, "prompt": prompt, "n": 1, "size": "1024x1024"]
+        if model.hasPrefix("gpt-image") {
+            body["background"] = "transparent"   // 直接输出透明背景
+            body["output_format"] = "png"
+        } else {
+            body["response_format"] = "b64_json"
+        }
+
+        var req = URLRequest(url: url, timeoutInterval: 180)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let json = try await send(req)
+        guard let first = (json["data"] as? [[String: Any]])?.first else { throw AIError.noImage }
+        if let b64 = first["b64_json"] as? String, let data = Data(base64Encoded: b64) {
+            return try decode(data)
+        }
+        if let s = first["url"] as? String, let u = URL(string: s) {
+            let (data, _) = try await URLSession.shared.data(from: u)
+            return try decode(data)
+        }
+        throw AIError.noImage
+    }
+
+    // MARK: Google Gemini
+    private static func generateGemini(_ prompt: String) async throws -> CGImage {
+        let key = Keychain.get(AIProvider.gemini.rawValue)
+        guard !key.isEmpty else { throw AIError.missingKey(.gemini) }
+        let model = UserDefaults.standard.string(forKey: geminiModelKey) ?? defaultGeminiModel
+        let urlString = "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
+        guard let url = URL(string: urlString) else { throw AIError.server("Invalid model") }
+
+        let body: [String: Any] = [
+            "contents": [["role": "user", "parts": [["text": prompt]]]],
+            "generationConfig": [
+                "responseModalities": ["TEXT", "IMAGE"],
+                "imageConfig": ["aspectRatio": "1:1"],
+            ],
+        ]
+        var req = URLRequest(url: url, timeoutInterval: 180)
+        req.httpMethod = "POST"
+        req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let json = try await send(req)
+        let candidates = json["candidates"] as? [[String: Any]] ?? []
+        for c in candidates {
+            let parts = (c["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
+            for p in parts {
+                let inline = (p["inlineData"] ?? p["inline_data"]) as? [String: Any]
+                if let b64 = inline?["data"] as? String, let data = Data(base64Encoded: b64) {
+                    return try decode(data)
+                }
+            }
+        }
+        if let reason = (json["promptFeedback"] as? [String: Any])?["blockReason"] as? String {
+            throw AIError.server(reason)
+        }
+        throw AIError.noImage
+    }
+
+    // MARK: 工具
+    private static func send(_ req: URLRequest) async throws -> [String: Any] {
+        let data: Data, resp: URLResponse
+        do {
+            (data, resp) = try await URLSession.shared.data(for: req)
+        } catch {
+            throw AIError.server(error.localizedDescription)
+        }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            let msg = (json["error"] as? [String: Any])?["message"] as? String
+                ?? json["message"] as? String
+                ?? String(data: data, encoding: .utf8)?.prefix(300).description ?? "HTTP \(http.statusCode)"
+            throw AIError.server(msg)
+        }
+        return json
+    }
+
+    private static func decode(_ data: Data) throws -> CGImage {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { throw AIError.noImage }
+        return img
+    }
+}
