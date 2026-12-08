@@ -29,6 +29,7 @@ enum Settings {
     static let chatterEnabled = "chatterEnabled"
     static let autoHideFullscreenVideo = "autoHideFullscreenVideo"
     static let petSize = "petSize"
+    static let petEmoji = "petEmoji"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -38,6 +39,7 @@ enum Settings {
             chatterEnabled: true,
             autoHideFullscreenVideo: true,
             petSize: 150.0,
+            petEmoji: "🐱",
         ])
     }
 }

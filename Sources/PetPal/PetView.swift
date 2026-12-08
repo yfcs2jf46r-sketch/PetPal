@@ -96,17 +96,20 @@ struct PetView: View {
     }
 
     @ViewBuilder private var petImage: some View {
-        if let img = model.image {
-            Image(nsImage: img)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-                .shadow(color: .black.opacity(0.25), radius: 4, y: 3)
-        } else {
-            Text("🐱")
-                .font(.system(size: petSize * 0.75))
-                .shadow(color: .black.opacity(0.2), radius: 3, y: 3)
+        Group {
+            if let img = model.image {
+                Image(nsImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .shadow(color: .black.opacity(0.25), radius: 4, y: 3)
+            } else {
+                Text(model.presetEmoji)
+                    .font(.system(size: petSize * 0.75))
+                    .shadow(color: .black.opacity(0.2), radius: 3, y: 3)
+            }
         }
+        .id(model.imageRevision)
     }
 
     // MARK: 程序化动画

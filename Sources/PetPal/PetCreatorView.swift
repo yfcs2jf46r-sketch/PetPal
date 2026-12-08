@@ -14,6 +14,8 @@ struct PetCreatorView: View {
     @LocalState private var original: CGImage? = nil
     @LocalState private var processing = false
     @LocalState private var errorText: String? = nil
+    @LocalState private var infoText: String? = nil
+    @LocalState private var appliedSuccess = false
     @LocalState private var dropTargeted = false
     @LocalState private var eraserOn = false
     @LocalState private var brush: Double = 18
@@ -22,25 +24,51 @@ struct PetCreatorView: View {
     @LocalState private var style: PetArtStyle = .cartoon
     @LocalState private var generating = false
     @LocalState private var history: [CGImage] = []
-    @AppStorage(AIImageGenerator.providerKey) var providerRaw = AIProvider.apple.rawValue
+    @AppStorage(AIImageGenerator.providerKey) var providerRaw = AIProvider.zhipu.rawValue
     @AppStorage(Settings.petSize) var petSize: Double = 150
 
-    private var provider: AIProvider { AIProvider(rawValue: providerRaw) ?? .apple }
+    private var provider: AIProvider { AIProvider(rawValue: providerRaw) ?? .zhipu }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(L("tab.pet")).font(.title2.bold())
 
-                Picker("", selection: $mode) {
-                    Label(L("creator.mode.upload"), systemImage: "photo").tag(CreatorMode.upload)
-                    Label(L("creator.mode.ai"), systemImage: "sparkles").tag(CreatorMode.ai)
+                // 顶部：当前桌面宠物预览 + 大小调节 + 12 款内置萌宠一键切换
+                currentPetSection
+
+                Divider()
+
+                // 自定义专属宠物（上传照片 / 粘贴图片 / AI 文生图）
+                HStack {
+                    Text(L("creator.customSection")).font(.headline)
+                    Spacer()
+                    Picker("", selection: $mode) {
+                        Label(L("creator.mode.upload"), systemImage: "photo").tag(CreatorMode.upload)
+                        Label(L("creator.mode.ai"), systemImage: "sparkles").tag(CreatorMode.ai)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 260)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 360)
 
                 if mode == .upload { uploadInput } else { aiInput }
+
+                if editor.image != nil || original != nil {
+                    actionToolbar
+                }
+
+                if let infoText {
+                    Label(infoText, systemImage: "info.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let errorText {
+                    Label(errorText, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .textSelection(.enabled)
+                }
 
                 HStack(alignment: .top, spacing: 20) {
                     box(title: mode == .upload ? L("creator.original") : L("ai.source")) {
@@ -62,10 +90,9 @@ struct PetCreatorView: View {
                     }
                     .overlay(RoundedRectangle(cornerRadius: 12)
                         .stroke(dropTargeted ? Color.accentColor : .clear, lineWidth: 3))
-                    .dropDestination(for: URL.self) { urls, _ in
-                        if let u = urls.first { mode = .upload; loadImage(u) }
-                        return true
-                    } isTargeted: { dropTargeted = $0 }
+                    .onDrop(of: [.fileURL, .image], isTargeted: $dropTargeted) { providers in
+                        handleDrop(providers)
+                    }
 
                     box(title: L("creator.result"), checker: true) {
                         if processing {
@@ -77,59 +104,88 @@ struct PetCreatorView: View {
                         }
                     }
                 }
-
-                if original != nil {
-                    HStack(spacing: 10) {
-                        Button { runCutout() } label: { Label(L("creator.recut"), systemImage: "wand.and.stars") }
-                            .disabled(processing)
-                        Button(L("creator.useOriginal")) { editor.load(original) }
-                            .disabled(processing)
-                        Spacer()
-                    }
-                }
-
-                if editor.image != nil {
-                    HStack(spacing: 12) {
-                        Toggle(isOn: $eraserOn) { Label(L("creator.eraser"), systemImage: "eraser") }
-                            .toggleStyle(.button)
-                        if eraserOn {
-                            Text(L("creator.size"))
-                            Slider(value: $brush, in: 4...60).frame(width: 120)
-                        }
-                        Button { editor.undo() } label: { Label(L("creator.undo"), systemImage: "arrow.uturn.backward") }
-                            .disabled(!editor.canUndo)
-                        Spacer()
-                        Button { applyPet() } label: { Label(L("creator.apply"), systemImage: "pawprint.fill") }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                    }
-                }
-
-                if let errorText {
-                    Label(errorText, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                        .textSelection(.enabled)
-                }
-
-                Divider()
-                currentPetSection
             }
             .padding(24)
         }
+        .onAppear {
+            ensureSensibleProvider()
+        }
+    }
+
+    // MARK: 操作工具栏（置于预览上方，无需滚动即可一键设为桌面宠物）
+    private var actionToolbar: some View {
+        HStack(spacing: 10) {
+            if original != nil {
+                Button { runCutout(fallbackToOriginal: false) } label: {
+                    Label(L("creator.recut"), systemImage: "wand.and.stars")
+                }
+                .disabled(processing)
+
+                Button(L("creator.useOriginal")) {
+                    infoText = nil
+                    errorText = nil
+                    appliedSuccess = false
+                    if let src = original {
+                        editor.load(ImageTools.trimTransparent(src))
+                    }
+                }
+                .disabled(processing)
+            }
+
+            if editor.image != nil {
+                Divider().frame(height: 18)
+                Toggle(isOn: $eraserOn) { Label(L("creator.eraser"), systemImage: "eraser") }
+                    .toggleStyle(.button)
+                if eraserOn {
+                    Text(L("creator.size")).font(.caption)
+                    Slider(value: $brush, in: 4...60).frame(width: 100)
+                }
+                Button { editor.undo() } label: { Label(L("creator.undo"), systemImage: "arrow.uturn.backward") }
+                    .disabled(!editor.canUndo)
+            }
+
+            Spacer()
+
+            if appliedSuccess {
+                Label(L("creator.appliedSuccess"), systemImage: "checkmark.circle.fill")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.green)
+            }
+
+            if editor.image != nil {
+                Button { applyPet() } label: {
+                    Label(L("creator.apply"), systemImage: "pawprint.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.07)))
     }
 
     // MARK: 上传图片
     private var uploadInput: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L("creator.desc")).foregroundStyle(.secondary)
-            Button { pickImage() } label: { Label(L("creator.choose"), systemImage: "folder") }
+            Text(L("creator.desc")).font(.callout).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Button { pickImage() } label: {
+                    Label(L("creator.choose"), systemImage: "folder")
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button { pasteFromClipboard() } label: {
+                    Label(L("creator.pasteImage"), systemImage: "doc.on.clipboard")
+                }
+                .buttonStyle(.bordered)
+            }
         }
     }
 
     // MARK: AI 生成
     private var aiInput: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L("ai.desc")).foregroundStyle(.secondary)
+            Text(L("ai.desc")).font(.callout).foregroundStyle(.secondary)
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $prompt)
@@ -181,11 +237,18 @@ struct PetCreatorView: View {
             }
 
             if !provider.hasKey {
-                HStack(spacing: 6) {
-                    Image(systemName: "key").foregroundStyle(.orange)
+                HStack(spacing: 10) {
+                    Image(systemName: "key.fill").foregroundStyle(.orange)
                     Text(L("ai.err.missingKey", provider.displayName)).font(.callout)
+                    if let url = provider.keyURL {
+                        Link(destination: url) {
+                            Label(L("set.ai.getKey"), systemImage: "arrow.up.right.square")
+                        }
+                        .font(.callout)
+                    }
                     Button(L("ai.openSettings")) { PanelState.shared.tab = .settings }
-                        .buttonStyle(.link)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                 }
             } else if provider == .apple {
                 Text(L("ai.appleNote")).font(.caption).foregroundStyle(.secondary)
@@ -216,32 +279,65 @@ struct PetCreatorView: View {
         }
     }
 
-    // MARK: 当前宠物
+    // MARK: 当前宠物 & 内置形象一键切换
     private var currentPetSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(L("creator.current")).font(.headline)
-            HStack(spacing: 20) {
+            HStack(alignment: .center, spacing: 20) {
                 ZStack {
-                    Checkerboard().clipShape(RoundedRectangle(cornerRadius: 10))
+                    Checkerboard().clipShape(RoundedRectangle(cornerRadius: 12))
                     if let img = pet.image {
                         Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).padding(6)
                     } else {
-                        Text("🐱").font(.system(size: 60))
+                        Text(pet.presetEmoji).font(.system(size: 56))
                     }
                 }
-                .frame(width: 110, height: 110)
+                .frame(width: 104, height: 104)
+                .id(pet.imageRevision)
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text(L("creator.desktopSize"))
                         Slider(value: $petSize, in: 80...240).frame(width: 200)
-                        Text("\(Int(petSize))").monospacedDigit().foregroundStyle(.secondary)
+                        Text("\(Int(petSize)) px").monospacedDigit().foregroundStyle(.secondary)
+                        if pet.image != nil {
+                            Button(L("creator.restore")) { pet.resetToDefault() }
+                                .controlSize(.small)
+                        }
                     }
-                    Button(L("creator.restore")) { pet.resetToDefault() }
-                        .disabled(pet.image == nil)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L("creator.presetsLabel")).font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            ForEach(PetModel.presetEmojis, id: \.self) { emoji in
+                                let isSelected = (pet.image == nil && pet.presetEmoji == emoji)
+                                Button {
+                                    appliedSuccess = false
+                                    pet.selectPresetEmoji(emoji)
+                                } label: {
+                                    Text(emoji)
+                                        .font(.system(size: 24))
+                                        .frame(width: 38, height: 38)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 8)
+                                                .fill(isSelected ? Color.accentColor.opacity(0.18) : Color(nsColor: .controlBackgroundColor))
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8)
+                                                .stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.2),
+                                                        lineWidth: isSelected ? 2 : 1)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
                 }
             }
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.06)))
     }
 
     @ViewBuilder
@@ -252,26 +348,120 @@ struct PetCreatorView: View {
                 if checker { Checkerboard() } else { Color(nsColor: .controlBackgroundColor) }
                 content().padding(8)
             }
-            .frame(minWidth: 240, maxWidth: .infinity, minHeight: 260, maxHeight: 260)
+            .frame(minWidth: 240, maxWidth: .infinity, minHeight: 250, maxHeight: 250)
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }
 
-    // MARK: 操作
+    // MARK: 操作逻辑
+    private func ensureSensibleProvider() {
+        // 如果当前选的是 Apple 图乐园但此 Mac 不支持，或者当前渠道没填 Key 而别的渠道填了 Key，自动切到可用渠道
+        if let configured = AIProvider.allCases.first(where: { $0.needsKey && $0.hasKey }),
+           !provider.hasKey || (provider == .apple && !AIImageGenerator.appleAvailable) {
+            providerRaw = configured.rawValue
+            return
+        }
+        if provider == .apple && !AIImageGenerator.appleAvailable {
+            let inChina = Locale.current.region?.identifier == "CN"
+            providerRaw = (inChina ? AIProvider.zhipu : AIProvider.openai).rawValue
+        }
+    }
+
     private func pickImage() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
+        panel.allowedContentTypes = [.image, .png, .jpeg, .webP, .gif, .heic, .tiff]
         panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url { loadImage(url) }
+        panel.canChooseDirectories = false
+        if let win = NSApp.keyWindow ?? NSApp.mainWindow {
+            panel.beginSheetModal(for: win) { resp in
+                if resp == .OK, let url = panel.url {
+                    DispatchQueue.main.async { self.loadImage(url) }
+                }
+            }
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+            if panel.runModal() == .OK, let url = panel.url { loadImage(url) }
+        }
+    }
+
+    private func pasteFromClipboard() {
+        errorText = nil
+        infoText = nil
+        appliedSuccess = false
+        let pb = NSPasteboard.general
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           let first = urls.first {
+            loadImage(first)
+            return
+        }
+        for type in [NSPasteboard.PasteboardType.png, .tiff] {
+            if let data = pb.data(forType: type), let cg = try? ImageTools.load(data: data) {
+                acceptLoadedImage(cg)
+                return
+            }
+        }
+        if let nsImg = NSImage(pasteboard: pb),
+           let tiff = nsImg.tiffRepresentation,
+           let cg = try? ImageTools.load(data: tiff) {
+            acceptLoadedImage(cg)
+            return
+        }
+        errorText = L("creator.errPasteEmpty")
+    }
+
+    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard let item = providers.first else { return false }
+        mode = .upload
+        if item.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            item.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { obj, _ in
+                var resolved: URL?
+                if let data = obj as? Data {
+                    resolved = URL(dataRepresentation: data, relativeTo: nil)
+                } else if let u = obj as? URL {
+                    resolved = u
+                } else if let ns = obj as? NSURL {
+                    resolved = ns as URL
+                }
+                if let url = resolved {
+                    DispatchQueue.main.async { self.loadImage(url) }
+                }
+            }
+            return true
+        }
+        if item.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+            item.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+                if let data, let cg = try? ImageTools.load(data: data) {
+                    DispatchQueue.main.async { self.acceptLoadedImage(cg) }
+                }
+            }
+            return true
+        }
+        return false
     }
 
     private func loadImage(_ url: URL) {
         errorText = nil
+        infoText = nil
+        appliedSuccess = false
         do {
-            original = try ImageTools.load(url: url)
-            runCutout()
+            let img = try ImageTools.load(url: url)
+            acceptLoadedImage(img)
         } catch {
             errorText = error.localizedDescription
+        }
+    }
+
+    private func acceptLoadedImage(_ img: CGImage) {
+        original = img
+        errorText = nil
+        infoText = nil
+        appliedSuccess = false
+        eraserOn = false
+        if ImageTools.hasTransparentBackground(img) {
+            // 原图已是透明背景（如 PNG 贴纸/立绘），直接使用无需重复抠图
+            editor.load(ImageTools.trimTransparent(img))
+        } else {
+            runCutout(fallbackToOriginal: true)
         }
     }
 
@@ -280,6 +470,8 @@ struct PetCreatorView: View {
         guard !text.isEmpty else { return }
         generating = true
         errorText = nil
+        infoText = nil
+        appliedSuccess = false
         let p = provider, s = style
         Task {
             do {
@@ -295,28 +487,31 @@ struct PetCreatorView: View {
 
     private func useGenerated(_ img: CGImage, isNew: Bool) {
         if isNew { history.insert(img, at: 0); if history.count > 12 { history.removeLast() } }
-        original = img
-        errorText = nil
-        eraserOn = false
-        if ImageTools.hasTransparentBackground(img) {
-            editor.load(ImageTools.trimTransparent(img))   // 已经是透明背景，跳过抠图
-        } else {
-            runCutout()
-        }
+        acceptLoadedImage(img)
     }
 
-    private func runCutout() {
+    private func runCutout(fallbackToOriginal: Bool) {
         guard let src = original else { return }
         processing = true
         errorText = nil
+        infoText = nil
+        appliedSuccess = false
         eraserOn = false
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result { try ImageTools.removeBackground(src) }
             DispatchQueue.main.async {
                 processing = false
                 switch result {
-                case .success(let img): editor.load(img)
-                case .failure(let e): errorText = e.localizedDescription
+                case .success(let img):
+                    editor.load(ImageTools.trimTransparent(img))
+                case .failure(let e):
+                    if fallbackToOriginal {
+                        // 自动回退载入原图，保证「设为我的宠物」按钮和橡皮擦始终可用
+                        editor.load(ImageTools.trimTransparent(src))
+                        infoText = L("creator.cutoutFallback")
+                    } else {
+                        errorText = e.localizedDescription
+                    }
                 }
             }
         }
@@ -330,6 +525,8 @@ struct PetCreatorView: View {
             pet.jumpCount += 1
             pet.emit("✨", count: 5)
             pet.say(L("pet.newLook"), seconds: 5)
+            appliedSuccess = true
+            errorText = nil
         } catch {
             errorText = error.localizedDescription
         }

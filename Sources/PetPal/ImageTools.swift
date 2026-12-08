@@ -19,6 +19,12 @@ enum ImageTools {
 
     /// 读取图片（自动纠正方向，并缩放到最长边 maxPixel）
     static func load(url: URL, maxPixel: Int = 1024) throws -> CGImage {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        if let data = try? Data(contentsOf: url), let img = try? load(data: data, maxPixel: maxPixel) {
+            return img
+        }
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { throw Failure.load }
         let opts: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -27,6 +33,28 @@ enum ImageTools {
         ]
         guard let img = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { throw Failure.load }
         return img
+    }
+
+    /// 从内存 Data（剪贴板 / 拖拽图片）读取 CGImage
+    static func load(data: Data, maxPixel: Int = 1024) throws -> CGImage {
+        if let src = CGImageSourceCreateWithData(data as CFData, nil) {
+            let opts: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+            ]
+            if let img = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) {
+                return img
+            }
+            if let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+                return img
+            }
+        }
+        if let nsImg = NSImage(data: data),
+           let cg = nsImg.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            return cg
+        }
+        throw Failure.load
     }
 
     /// 使用 Apple Vision 的「主体抠图」去除背景

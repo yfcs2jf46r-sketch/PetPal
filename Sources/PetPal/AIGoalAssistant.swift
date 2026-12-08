@@ -129,7 +129,7 @@ enum AIChatClient {
             return try await sendOpenAICompatible(url: url, key: key, model: model, messages: messages)
 
         case .siliconflow:
-            let url = URL(string: "https://api.siliconflow.com/v1/chat/completions")!
+            let url = URL(string: "https://api.siliconflow.cn/v1/chat/completions")!
             return try await sendOpenAICompatible(url: url, key: key, model: model, messages: messages)
 
         case .openai:

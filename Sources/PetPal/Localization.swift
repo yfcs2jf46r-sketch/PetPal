@@ -155,6 +155,12 @@ enum L10n {
         "creator.current": ["Current Pet", "当前宠物", "目前寵物", "現在のペット"],
         "creator.desktopSize": ["Size on Desktop", "桌面大小", "桌面大小", "デスクトップ上のサイズ"],
         "creator.restore": ["Restore Default 🐱", "恢复默认形象 🐱", "恢復預設形象 🐱", "デフォルトに戻す 🐱"],
+        "creator.presetsLabel": ["Quick switch built-in pet (1-click):", "一键切换内置萌宠形象：", "一鍵切換內建萌寵形象：", "内蔵ペットにワンクリック切替："],
+        "creator.customSection": ["Custom Pet Image (Upload / Paste / AI)", "自定义专属形象（上传照片 / 粘贴图片 / AI 生成）", "自訂專屬形象（上傳照片 / 貼上圖片 / AI 生成）", "カスタム画像（アップロード / 貼り付け / AI生成）"],
+        "creator.pasteImage": ["Paste Image from Clipboard", "从剪贴板粘贴图片", "從剪貼簿貼上圖片", "クリップボードから画像を貼付"],
+        "creator.errPasteEmpty": ["No image found on the clipboard. Copy an image or screenshot first.", "剪贴板里没有找到图片，可以先复制一张图片或截图再点这里。", "剪貼簿裡沒有找到圖片，可以先複製一張圖片或截圖再點這裡。", "クリップボードに画像がありません。先に画像をコピーしてください。"],
+        "creator.cutoutFallback": ["Auto-cutout couldn't isolate a clear background, so the original image is loaded — you can refine it with the Eraser or click 'Set as My Pet' directly.", "未能自动分离背景，已直接载入原图；你可以用「橡皮擦修补」手动擦除边缘，或直接点击右侧「设为我的宠物」。", "未能自動分離背景，已直接載入原圖；你可以用「橡皮擦修補」手動擦除邊緣，或直接點擊右側「設為我的寵物」。", "自動背景除去ができなかったため元画像を読み込みました。消しゴムで調整するか、そのまま「マイペットに設定」を押せます。"],
+        "creator.appliedSuccess": ["Updated!", "已更新到桌面！", "已更新到桌面！", "更新しました！"],
 
         // 错误
         "err.load": ["Couldn't read this image", "无法读取这张图片", "無法讀取這張圖片", "この画像を読み込めません"],
@@ -262,16 +268,16 @@ enum L10n {
         "set.ai.getKey": ["Get an API key", "免费获取 API Key", "免費取得 API Key", "API キーを取得"],
         "set.ai.paste": ["Paste", "粘贴", "貼上", "貼り付け"],
         "set.ai.zhipuNote": [
-            "Sign up at Zhipu Open Platform (open.bigmodel.cn) with a phone number. The cogview-3-flash model is free to use.",
-            "用手机号注册智谱开放平台（open.bigmodel.cn）即可，cogview-3-flash 模型免费调用。",
-            "用手機號註冊智譜開放平台（open.bigmodel.cn）即可，cogview-3-flash 模型免費呼叫。",
-            "Zhipu オープンプラットフォーム（open.bigmodel.cn）に電話番号で登録するだけ。cogview-3-flash モデルは無料で使えます。",
+            "Open Zhipu BigModel (open.bigmodel.cn), sign in, and go to Console → API Keys (右上角控制台 → API Keys). Free models: cogview-3-flash & glm-4-flash.",
+            "打开智谱开放平台（open.bigmodel.cn）注册登录后，点击右上角「控制台 → API Keys」新建密钥；cogview-3-flash 生图与 glm-4-flash 对话均免费。",
+            "打開智譜開放平台（open.bigmodel.cn）註冊登入後，點擊右上角「控制台 → API Keys」新建金鑰；cogview-3-flash 生圖與 glm-4-flash 對話均免費。",
+            "Zhipu（open.bigmodel.cn）にログイン後、コンソール → API Keys からキーを作成してください（cogview-3-flash / glm-4-flash 無料）。",
         ],
         "set.ai.siliconNote": [
-            "Sign up at SiliconFlow (cloud.siliconflow.cn). The Kwai-Kolors/Kolors model is free to use.",
-            "注册硅基流动（cloud.siliconflow.cn）即可，Kwai-Kolors/Kolors（快手可图）模型免费调用。",
-            "註冊矽基流動（cloud.siliconflow.cn）即可，Kwai-Kolors/Kolors（快手可圖）模型免費呼叫。",
-            "SiliconFlow（cloud.siliconflow.cn）に登録するだけ。Kwai-Kolors/Kolors モデルは無料で使えます。",
+            "Open SiliconFlow (cloud.siliconflow.cn), sign in, and click 'API Keys' (左侧 API 密钥) in the left sidebar. Free models: Kwai-Kolors/Kolors & Qwen2.5-7B.",
+            "打开硅基流动（cloud.siliconflow.cn）注册登录后，在控制台左侧栏点击「API 密钥」新建即可；可图 Kolors 生图与 Qwen2.5-7B 对话均免费。",
+            "打開矽基流動（cloud.siliconflow.cn）註冊登入後，在控制台左側欄點擊「API 密鑰」新建即可；可圖 Kolors 生圖與 Qwen2.5-7B 對話均免費。",
+            "SiliconFlow（cloud.siliconflow.cn）にログイン後、左メニューの「API キー」から作成してください（Kolors / Qwen2.5-7B 無料）。",
         ],
         "set.ai.note": [
             "Apple Image Playground is free and on-device. Zhipu CogView and SiliconFlow Kolors are free with a free account. OpenAI and Gemini are billed by the provider. Keys are stored locally on this Mac (readable only by your user account).",

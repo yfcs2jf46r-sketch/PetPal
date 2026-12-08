@@ -18,8 +18,11 @@ struct FloatingParticle: Identifiable {
 /// 宠物的全部状态：形象、心情、气泡台词、粒子特效
 final class PetModel: ObservableObject {
     static let shared = PetModel()
+    static let presetEmojis = ["🐱", "🐶", "🐰", "🐼", "🦊", "🐹", "🐧", "🐻", "🐥", "🐲", "🦄", "🐙"]
 
     @Published var image: NSImage?
+    @Published var presetEmoji: String = UserDefaults.standard.string(forKey: Settings.petEmoji) ?? "🐱"
+    @Published var imageRevision = 0
     @Published var mood: PetMood = .idle
     @Published var bubble: String?
     @Published var bubbleActions: [BubbleAction] = []
@@ -37,15 +40,29 @@ final class PetModel: ObservableObject {
 
     // MARK: 形象
     func reloadImage() {
-        if let data = try? Data(contentsOf: Storage.petImageURL) {
-            image = NSImage(data: data)
+        if let data = try? Data(contentsOf: Storage.petImageURL), let nsImg = NSImage(data: data) {
+            image = nsImg
         } else {
             image = nil
         }
+        presetEmoji = UserDefaults.standard.string(forKey: Settings.petEmoji) ?? "🐱"
+        imageRevision += 1
+    }
+
+    func selectPresetEmoji(_ emoji: String) {
+        try? FileManager.default.removeItem(at: Storage.petImageURL)
+        UserDefaults.standard.set(emoji, forKey: Settings.petEmoji)
+        presetEmoji = emoji
+        image = nil
+        imageRevision += 1
+        jumpCount += 1
+        emit("✨", count: 4)
+        say(L("pet.newLook"), seconds: 4)
     }
 
     func resetToDefault() {
         try? FileManager.default.removeItem(at: Storage.petImageURL)
+        UserDefaults.standard.set("🐱", forKey: Settings.petEmoji)
         reloadImage()
         say(L("pet.reset"))
     }

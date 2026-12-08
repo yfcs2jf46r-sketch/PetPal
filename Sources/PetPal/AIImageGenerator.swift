@@ -20,14 +20,14 @@ enum AIProvider: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 申请 API Key 的网址
+    /// 申请 API Key 的官方控制台网址（使用稳定入口，避免深层子路由改版导致 404）
     var keyURL: URL? {
         switch self {
         case .apple: return nil
-        case .zhipu: return URL(string: "https://open.bigmodel.cn/usercenter/apikeys")
-        case .siliconflow: return URL(string: "https://cloud.siliconflow.cn/account/ak")
+        case .zhipu: return URL(string: "https://open.bigmodel.cn/")
+        case .siliconflow: return URL(string: "https://cloud.siliconflow.cn/")
         case .openai: return URL(string: "https://platform.openai.com/api-keys")
-        case .gemini: return URL(string: "https://aistudio.google.com/apikey")
+        case .gemini: return URL(string: "https://aistudio.google.com/app/apikey")
         }
     }
 
