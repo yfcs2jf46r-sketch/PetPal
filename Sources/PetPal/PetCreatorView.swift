@@ -22,6 +22,8 @@ struct PetCreatorView: View {
     // AI 生成
     @LocalState private var prompt = ""
     @LocalState private var style: PetArtStyle = .cartoon
+    @LocalState private var styleCategory: PetArtStyleCategory = .all
+    @LocalState private var customStylePrompt = ""
     @LocalState private var generating = false
     @LocalState private var history: [CGImage] = []
     @AppStorage(AIImageGenerator.providerKey) var providerRaw = AIProvider.zhipu.rawValue
@@ -213,18 +215,73 @@ struct PetCreatorView: View {
                 }
             }
 
-            HStack(spacing: 16) {
-                Picker(L("ai.style"), selection: $style) {
-                    ForEach(PetArtStyle.allCases) { s in Text(s.title).tag(s) }
+            // 画风分类面板（24 种画风一键点选 + 支持自定义画风）
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(L("ai.style")).font(.subheadline.weight(.semibold))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(PetArtStyleCategory.allCases) { cat in
+                                let active = styleCategory == cat
+                                Button {
+                                    styleCategory = cat
+                                } label: {
+                                    Text(cat.title)
+                                        .font(.caption.weight(active ? .semibold : .regular))
+                                        .padding(.horizontal, 9).padding(.vertical, 3)
+                                        .background(Capsule().fill(active ? Color.accentColor : Color.secondary.opacity(0.12)))
+                                        .foregroundStyle(active ? Color.white : .primary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
                 }
-                .frame(maxWidth: 220)
 
+                let visibleStyles = PetArtStyle.allCases.filter { styleCategory == .all || $0.category == styleCategory }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128, maximum: 170), spacing: 8)], spacing: 8) {
+                    ForEach(visibleStyles) { s in
+                        let selected = (style == s)
+                        Button {
+                            style = s
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(s.icon).font(.system(size: 15))
+                                Text(s.title)
+                                    .font(.callout.weight(selected ? .semibold : .regular))
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(selected ? Color.accentColor.opacity(0.16) : Color(nsColor: .controlBackgroundColor))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(selected ? Color.accentColor : Color.secondary.opacity(0.2),
+                                            lineWidth: selected ? 1.8 : 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                if style == .custom {
+                    TextField(L("ai.customStylePlaceholder"), text: $customStylePrompt)
+                        .textFieldStyle(.roundedBorder)
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.05)))
+
+            HStack(spacing: 16) {
                 Picker(L("ai.provider"), selection: $providerRaw) {
                     ForEach(AIProvider.allCases) { p in
                         Text(p.displayName + (p.hasKey ? "" : " ⚠︎")).tag(p.rawValue)
                     }
                 }
-                .frame(maxWidth: 260)
+                .frame(maxWidth: 280)
 
                 Spacer()
 
@@ -472,10 +529,10 @@ struct PetCreatorView: View {
         errorText = nil
         infoText = nil
         appliedSuccess = false
-        let p = provider, s = style
+        let p = provider, s = style, cs = customStylePrompt
         Task {
             do {
-                let img = try await AIImageGenerator.generate(description: text, style: s, provider: p)
+                let img = try await AIImageGenerator.generate(description: text, style: s, customStyle: cs, provider: p)
                 generating = false
                 useGenerated(img, isNew: true)
             } catch {

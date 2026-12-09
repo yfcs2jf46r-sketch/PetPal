@@ -35,22 +35,124 @@ enum AIProvider: String, CaseIterable, Identifiable {
     var hasKey: Bool { !needsKey || !Keychain.get(rawValue).isEmpty }
 }
 
-/// 宠物画风预设
+/// 画风分类
+enum PetArtStyleCategory: String, CaseIterable, Identifiable {
+    case all, anime2D, craft3D, pixelRetro, artistic, special
+    var id: String { rawValue }
+    var title: String { L("ai.styleCat.\(rawValue)") }
+}
+
+/// 宠物画风预设（24 种多元风格 + 自定义画风）
 enum PetArtStyle: String, CaseIterable, Identifiable {
-    case cartoon, sticker, clay3D, pixel, chibi, watercolor, sketch
+    // 卡通与二次元
+    case cartoon, chibi, ghibli, sticker, flatVector, comic, doodle
+    // 立体潮玩与手作
+    case clay3D, blindBox, pixar3D, plushToy, woolFelt, crystal, origami, legoVoxel
+    // 像素与复古游戏
+    case pixel, tamagotchi
+    // 艺术绘本与国风
+    case watercolor, inkWash, crayon, oilImpasto, sketch
+    // 奇幻科幻与自定义
+    case cyberpunk, custom
+
     var id: String { rawValue }
 
     var title: String { L("ai.style.\(rawValue)") }
 
+    var icon: String {
+        switch self {
+        case .cartoon: return "🎨"
+        case .chibi: return "✨"
+        case .ghibli: return "🌿"
+        case .sticker: return "🏷️"
+        case .flatVector: return "🟦"
+        case .comic: return "💥"
+        case .doodle: return "✏️"
+        case .clay3D: return "🧸"
+        case .blindBox: return "🎁"
+        case .pixar3D: return "🎬"
+        case .plushToy: return "🧶"
+        case .woolFelt: return "🐑"
+        case .crystal: return "💎"
+        case .origami: return "📄"
+        case .legoVoxel: return "🧱"
+        case .pixel: return "👾"
+        case .tamagotchi: return "📟"
+        case .watercolor: return "💧"
+        case .inkWash: return "🖌️"
+        case .crayon: return "🖍️"
+        case .oilImpasto: return "🖼️"
+        case .sketch: return "📝"
+        case .cyberpunk: return "🤖"
+        case .custom: return "🎯"
+        }
+    }
+
+    var category: PetArtStyleCategory {
+        switch self {
+        case .cartoon, .chibi, .ghibli, .sticker, .flatVector, .comic, .doodle:
+            return .anime2D
+        case .clay3D, .blindBox, .pixar3D, .plushToy, .woolFelt, .crystal, .origami, .legoVoxel:
+            return .craft3D
+        case .pixel, .tamagotchi:
+            return .pixelRetro
+        case .watercolor, .inkWash, .crayon, .oilImpasto, .sketch:
+            return .artistic
+        case .cyberpunk, .custom:
+            return .special
+        }
+    }
+
     var prompt: String {
         switch self {
-        case .cartoon: return "cute kawaii cartoon, bold clean outlines, soft flat colors"
-        case .sticker: return "glossy emoji sticker, thick white outline, vibrant colors"
-        case .clay3D: return "3D render, soft clay / vinyl toy look, gentle studio lighting"
-        case .pixel: return "pixel art game sprite, crisp pixels, limited retro palette"
-        case .chibi: return "anime chibi, big sparkling eyes, pastel colors"
-        case .watercolor: return "soft watercolor illustration, delicate edges"
-        case .sketch: return "hand-drawn pencil sketch with light color wash"
+        case .cartoon:
+            return "cute kawaii 2D cartoon, bold clean outlines, soft cheerful flat colors"
+        case .chibi:
+            return "Japanese anime chibi character, 2-head-tall proportions, big sparkling eyes, soft cel shading, pastel palette"
+        case .ghibli:
+            return "healing Japanese hand-drawn animation style inspired by whimsical storybook anime, warm gentle lighting, expressive cozy linework"
+        case .sticker:
+            return "glossy die-cut vinyl emoji sticker, thick clean white border, vibrant saturated colors"
+        case .flatVector:
+            return "modern minimalist flat vector illustration, geometric shapes, clean crisp edges, harmonious designer palette"
+        case .comic:
+            return "vibrant pop-art comic illustration, expressive halftone accents, dynamic ink outlines"
+        case .doodle:
+            return "charming minimal hand-drawn ink doodle, simple playful monoline strokes with subtle spot color accents"
+        case .clay3D:
+            return "3D handmade polymer clay miniature, soft matte clay texture, rounded forms, gentle studio lighting"
+        case .blindBox:
+            return "designer collectible blind-box vinyl art toy figurine (Pop Mart aesthetic), smooth matte & glossy PVC finish, soft studio rim light"
+        case .pixar3D:
+            return "high-end 3D animated movie character render, ultra-soft fluffy fur detail, expressive eyes, warm cinematic lighting"
+        case .plushToy:
+            return "adorable stitched stuffed plush toy doll, soft fuzzy fabric texture, tiny embroidery details, cozy studio photo look"
+        case .woolFelt:
+            return "handmade needle-felted wool craft doll, fluffy fuzzy wool fibers, warm tactile miniature photography"
+        case .crystal:
+            return "translucent pastel crystal glass figurine, subtle subsurface scattering, sparkling caustic highlights"
+        case .origami:
+            return "cute 3D folded origami papercraft miniature, crisp textured colored paper folds, soft lighting"
+        case .legoVoxel:
+            return "cute 3D voxel / interlocking toy brick model, glossy plastic blocks, playful miniature build"
+        case .pixel:
+            return "16-bit retro RPG pixel art game sprite, crisp clean pixel clusters, charming limited palette"
+        case .tamagotchi:
+            return "nostalgic 90s virtual pet Tamagotchi retro dot-matrix pixel icon, cute low-res chunky pixels"
+        case .watercolor:
+            return "delicate hand-painted watercolor storybook illustration, soft pigment blooms, textured cold-press paper feel"
+        case .inkWash:
+            return "traditional Chinese ink wash and fine gongbi brush painting, graceful ink gradients, subtle mineral colors"
+        case .crayon:
+            return "whimsical children's picture book illustration drawn with wax crayons and oil pastels, warm textured strokes"
+        case .oilImpasto:
+            return "rich expressive impasto oil painting, visible creamy brushstrokes, warm painterly lighting"
+        case .sketch:
+            return "hand-drawn colored pencil and graphite sketch, delicate hatching lines, soft warm tint"
+        case .cyberpunk:
+            return "cute futuristic chibi mecha robot pet, sleek glossy armor panels, glowing neon cyan & pink accents"
+        case .custom:
+            return "cute charming character design, clean edges"
         }
     }
 
@@ -58,10 +160,14 @@ enum PetArtStyle: String, CaseIterable, Identifiable {
     @available(macOS 15.4, *)
     var appleStyle: ImagePlaygroundStyle {
         switch self {
-        case .cartoon, .clay3D: return .animation
-        case .sticker: return .emoji
-        case .pixel, .chibi, .watercolor: return .illustration
-        case .sketch: return .sketch
+        case .cartoon, .clay3D, .blindBox, .pixar3D, .plushToy, .woolFelt, .crystal, .origami, .legoVoxel, .cyberpunk:
+            return .animation
+        case .sticker:
+            return .emoji
+        case .sketch, .doodle, .crayon:
+            return .sketch
+        case .pixel, .tamagotchi, .chibi, .ghibli, .flatVector, .comic, .watercolor, .inkWash, .oilImpasto, .custom:
+            return .illustration
         }
     }
     #endif
@@ -120,22 +226,35 @@ enum AIImageGenerator {
     }
 
     /// 把用户的描述包装成适合「桌面宠物」的提示词
-    static func buildPrompt(_ description: String, style: PetArtStyle) -> String {
-        """
+    static func buildPrompt(_ description: String, style: PetArtStyle, customStyle: String = "") -> String {
+        let trimmedCustom = customStyle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let styleDesc: String
+        if style == .custom, !trimmedCustom.isEmpty {
+            styleDesc = trimmedCustom
+        } else if !trimmedCustom.isEmpty {
+            styleDesc = "\(style.prompt), \(trimmedCustom)"
+        } else {
+            styleDesc = style.prompt
+        }
+        return """
         Design ONE cute desktop pet character: \(description).
-        Art style: \(style.prompt).
+        Art style: \(styleDesc).
         Full body, centered, facing the viewer, friendly expression, the whole character visible with some margin around it.
         Plain solid white background, no scenery, no text, no watermark, no ground shadow.
         """
     }
 
-    static func generate(description: String, style: PetArtStyle, provider: AIProvider) async throws -> CGImage {
+    static func generate(description: String, style: PetArtStyle, customStyle: String = "", provider: AIProvider) async throws -> CGImage {
+        let fullPrompt = buildPrompt(description, style: style, customStyle: customStyle)
         switch provider {
-        case .apple: return try await generateApple(description, style: style)
-        case .openai: return try await generateOpenAI(buildPrompt(description, style: style))
-        case .gemini: return try await generateGemini(buildPrompt(description, style: style))
-        case .zhipu: return try await generateZhipu(buildPrompt(description, style: style))
-        case .siliconflow: return try await generateSiliconFlow(buildPrompt(description, style: style))
+        case .apple:
+            let appleDesc = customStyle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? description : "\(description), \(customStyle)"
+            return try await generateApple(appleDesc, style: style)
+        case .openai: return try await generateOpenAI(fullPrompt)
+        case .gemini: return try await generateGemini(fullPrompt)
+        case .zhipu: return try await generateZhipu(fullPrompt)
+        case .siliconflow: return try await generateSiliconFlow(fullPrompt)
         }
     }
 
