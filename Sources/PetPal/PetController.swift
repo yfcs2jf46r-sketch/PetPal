@@ -17,12 +17,14 @@ final class PetWindow: NSPanel {
         isMovableByWindowBackground = false
         hidesOnDeactivate = false
     }
-    override var canBecomeKey: Bool { true }
+    // 桌面宠物悬浮窗本身不含文本输入，设为不抢占 Key/Main 焦点，避免干扰输入法候选框与其它应用焦点
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
 }
 
 /// 管理宠物窗口：拖动、散步、随机行为、全屏视频自动隐藏与到点置顶提醒
 final class PetController {
-    static let windowSize = NSSize(width: 280, height: 340)
+    static let windowSize = NSSize(width: 320, height: 380)
 
     let window: PetWindow
     let model = PetModel.shared
@@ -106,6 +108,7 @@ final class PetController {
 
     private func tickMonitor() {
         PlannerStore.shared.checkUpcomingSchedule()
+        PlannerStore.shared.checkUpcomingDDLs()
         SystemCalendarManager.shared.checkUpcomingMeetings()
         updateFullscreenVisibility()
     }

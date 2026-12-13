@@ -3,6 +3,8 @@ import SwiftUI
 struct PetView: View {
     let controller: PetController
     @ObservedObject var model = PetModel.shared
+    @ObservedObject var store = PlannerStore.shared
+    @ObservedObject var vfx = PetVFXEngine.shared
     @AppStorage(Settings.petSize) var petSize: Double = 150
     @AppStorage(Settings.walkEnabled) var walkEnabled = true
     @AppStorage(L10n.key) var language = AppLanguage.system.rawValue   // 让右键菜单随语言刷新
@@ -16,6 +18,9 @@ struct PetView: View {
                 MiniTodayCard(openFull: {
                     model.showMiniToday = false
                     controller.openPanel(.today)
+                }, openDDL: {
+                    model.showMiniToday = false
+                    controller.openPanel(.ddl)
                 }, close: {
                     withAnimation { model.showMiniToday = false }
                 })
@@ -23,8 +28,14 @@ struct PetView: View {
             } else if let text = model.bubble {
                 BubbleView(text: text, actions: model.bubbleActions)
                     .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
+            } else if let pinned = store.pinnedCountdownDDL {
+                PetPinnedDDLBadge(ddl: pinned) {
+                    controller.openPanel(.ddl)
+                }
+                .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
             }
             pet
+                .padding(.bottom, 14)   // 给宠物脚下的火焰与特效留出燃烧空间
         }
         .frame(width: PetController.windowSize.width, height: PetController.windowSize.height)
     }
@@ -68,6 +79,12 @@ struct PetView: View {
             }
         }
         .frame(width: petSize, height: petSize)
+        .background {
+            PetVFXBackdrop(petSize: petSize)
+        }
+        .overlay {
+            PetVFXOverlay(petSize: petSize)
+        }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .gesture(
@@ -76,16 +93,30 @@ struct PetView: View {
                 .onEnded { _ in controller.dragEnded() }
         )
         .onTapGesture(count: 2) { controller.openPanel(.today) }
-        .onTapGesture { model.pet() }
+        .onTapGesture {
+            if vfx.hasIdleMushroom { vfx.recordKeystroke() }
+            model.pet()
+        }
         .contextMenu {
             Button(L("ctx.pet")) { model.pet() }
             Button(L("ctx.quickCapture")) { QuickCaptureController.shared.show() }
             Button(L("mini.toggle")) { withAnimation { model.showMiniToday.toggle() } }
             Button(L("ctx.today")) { controller.openPanel(.today) }
+            Button(L("ctx.ddl")) { controller.openPanel(.ddl) }
             Button(L("ctx.aiAssistant")) { controller.openPanel(.aiAssistant) }
             Button(L("ctx.memo")) { controller.openPanel(.memo) }
             Button(L("ctx.openPanel")) { controller.openPanel(.today) }
             Button(L("ctx.changeLook")) { controller.openPanel(.pet) }
+            Menu(L("ctx.vfxMenu")) {
+                Picker(L("ctx.vfxMenu"), selection: $vfx.theme) {
+                    ForEach(TypingVFXTheme.allCases) { item in
+                        Text("\(item.badge) \(item.title)").tag(item)
+                    }
+                }
+                .pickerStyle(.inline)
+                Divider()
+                Button(L("ctx.openVFXWorkshop")) { controller.openPanel(.vfx) }
+            }
             Button(L("ctx.screenTime")) { controller.openPanel(.screenTime) }
             Divider()
             Toggle(L("ctx.walk"), isOn: $walkEnabled)
@@ -227,9 +258,50 @@ struct SleepZView: View {
     }
 }
 
-/// 宠物头顶的迷你今日浮窗：显示当前日程、下一件事与今日待办，支持直接勾选
+/// 钉在桌面宠物头顶的实时 DDL 倒计时胶囊
+struct PetPinnedDDLBadge: View {
+    let ddl: ProjectDDL
+    let openDDL: () -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { ctx in
+            let cd = ProjectDDL.formatCountdown(to: ddl.dueDate, now: ctx.date, compact: true)
+            let accent: Color = cd.isOverdue ? .red : ddl.color
+            Button(action: openDDL) {
+                HStack(spacing: 5) {
+                    Image(systemName: cd.isOverdue ? "exclamationmark.triangle.fill" : "hourglass")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(accent)
+                    Text(ddl.title.isEmpty ? L("ddl.untitled") : ddl.title)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.black.opacity(0.85))
+                        .lineLimit(1)
+                    Text(cd.text)
+                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(accent.opacity(0.16)))
+                        .foregroundStyle(accent)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .frame(maxWidth: 250)
+                .background(
+                    Capsule()
+                        .fill(Color.white.opacity(0.95))
+                        .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.bottom, 2)
+    }
+}
+
+/// 宠物头顶的迷你今日浮窗：显示当前日程、下一件事、最近 DDL 倒计时与今日待办，支持直接勾选
 struct MiniTodayCard: View {
     let openFull: () -> Void
+    var openDDL: () -> Void = {}
     let close: () -> Void
     @ObservedObject var store = PlannerStore.shared
 
@@ -238,6 +310,7 @@ struct MiniTodayCard: View {
         let done = store.todayDone
         let total = pending.count + done.count
         let cn = store.currentAndNext
+        let nearDDL = store.pinnedCountdownDDL ?? store.nearestActiveDDL
 
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -263,6 +336,31 @@ struct MiniTodayCard: View {
             if pending.isEmpty {
                 Text(total == 0 ? L("mini.empty") : L("mini.allDone"))
                     .font(.caption).foregroundStyle(.secondary).padding(.vertical, 4)
+            }
+
+            if let d = nearDDL {
+                Divider()
+                Button(action: openDDL) {
+                    TimelineView(.periodic(from: .now, by: 1.0)) { ctx in
+                        let cd = ProjectDDL.formatCountdown(to: d.dueDate, now: ctx.date, compact: true)
+                        let c: Color = cd.isOverdue ? .red : d.color
+                        HStack(spacing: 5) {
+                            Image(systemName: "hourglass")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(c)
+                            Text(d.title.isEmpty ? L("ddl.untitled") : d.title)
+                                .font(.caption.weight(.medium))
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(cd.text)
+                                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Capsule().fill(c.opacity(0.16)))
+                                .foregroundStyle(c)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
             }
 
             Divider()

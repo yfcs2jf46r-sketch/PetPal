@@ -30,6 +30,7 @@ enum Settings {
     static let autoHideFullscreenVideo = "autoHideFullscreenVideo"
     static let petSize = "petSize"
     static let petEmoji = "petEmoji"
+    static let ddlAlertEnabled = "ddlAlertEnabled"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -40,6 +41,7 @@ enum Settings {
             autoHideFullscreenVideo: true,
             petSize: 150.0,
             petEmoji: "🐱",
+            ddlAlertEnabled: true,
         ])
     }
 }

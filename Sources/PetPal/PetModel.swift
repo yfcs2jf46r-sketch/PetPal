@@ -179,6 +179,7 @@ final class PetModel: ObservableObject {
         jumpCount += 1
         if allDone {
             emit("🎉", count: 6)
+            PetVFXEngine.shared.triggerConfetti()
             say(L("pet.allDone"), seconds: 6)
         } else {
             emit("⭐", count: 2)
@@ -190,6 +191,7 @@ final class PetModel: ObservableObject {
         setMood(.happy, for: 3)
         jumpCount += 1
         emit("🏆", count: 5)
+        PetVFXEngine.shared.triggerConfetti()
         say(L("pet.goalDone"), seconds: 6)
     }
 
@@ -223,6 +225,33 @@ final class PetModel: ObservableObject {
             BubbleAction(title: L("pet.scheduleDone")) { [weak self] in
                 self?.hideBubble()
                 PlannerStore.shared.toggle(task.id)
+            },
+        ], isReminder: true)
+    }
+
+    /// 项目 DDL 临期预警（3天 / 1天 / 3小时 / 到点截止）
+    func remindDDL(_ ddl: ProjectDDL, stage: String, remainText: String) {
+        let title = ddl.title.isEmpty ? L("ddl.untitled") : ddl.title
+        let doneSteps = ddl.subtasks.filter(\.done).count
+        let totalSteps = ddl.subtasks.count
+        let progPart = totalSteps > 0 ? "（\(doneSteps)/\(totalSteps)）" : ""
+        let text: String
+        if stage == "due" {
+            text = L("pet.ddlDueNow", title)
+        } else {
+            text = L("pet.ddlSoon", title + progPart, remainText)
+        }
+        setMood(.alert, for: 10)
+        jumpCount += 1
+        showMiniToday = false
+        say(text, seconds: 25, actions: [
+            BubbleAction(title: L("pet.viewDDL")) { [weak self] in
+                self?.hideBubble()
+                (NSApp.delegate as? AppDelegate)?.openPanel(.ddl)
+            },
+            BubbleAction(title: L("pet.ddlMarkDone")) { [weak self] in
+                self?.hideBubble()
+                PlannerStore.shared.toggleDDLCompleted(ddl.id)
             },
         ], isReminder: true)
     }

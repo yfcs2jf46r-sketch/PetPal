@@ -88,22 +88,27 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var done = false
     var doneAt: Date? = nil
     var createdAt = Date()
-    var day: String? = nil          // 计划日期 yyyy-MM-dd；nil 表示在待办池（未安排）
+    var day: String? = nil          // 计划日期 yyyy-MM-dd；nil 表示未排到具体某天
+    var weekKey: String? = nil      // 若排入某周的「本周随心办」，记录该周周一 yyyy-MM-dd；nil 表示在待办池或已排到具体某天
     var startMinute: Int? = nil     // 当天开始时间（距 00:00 分钟数，如 540 = 09:00）；nil 表示全天
     var durationMinutes: Int = 60   // 预计时长（分钟）
     var priority: Int = 1           // 0 低 · 1 普通 · 2 高（兼容旧字段）
     var urgencyColor: Int? = nil    // 用户选择的紧急程度颜色（TaskUrgency.rawValue）
     var goalID: UUID? = nil         // 关联的长期目标
     var recurringID: UUID? = nil    // 若由周期任务自动生成，记录来源模板 ID
+    var ddlID: UUID? = nil          // 若由项目 DDL 派发，记录所属项目 DDL ID
+    var ddlSubtaskID: UUID? = nil   // 若由项目 DDL 子步骤派发，记录对应子步骤 ID
 
     init(id: UUID = UUID(), title: String, done: Bool = false, doneAt: Date? = nil,
-         createdAt: Date = Date(), day: String? = nil, startMinute: Int? = nil,
+         createdAt: Date = Date(), day: String? = nil, weekKey: String? = nil, startMinute: Int? = nil,
          durationMinutes: Int = 60, priority: Int = 1, urgencyColor: Int? = nil,
-         goalID: UUID? = nil, recurringID: UUID? = nil) {
+         goalID: UUID? = nil, recurringID: UUID? = nil, ddlID: UUID? = nil, ddlSubtaskID: UUID? = nil) {
         self.id = id; self.title = title; self.done = done; self.doneAt = doneAt
-        self.createdAt = createdAt; self.day = day; self.startMinute = startMinute
+        self.createdAt = createdAt; self.day = day; self.weekKey = day == nil ? weekKey : nil
+        self.startMinute = startMinute
         self.durationMinutes = durationMinutes; self.priority = priority
         self.urgencyColor = urgencyColor; self.goalID = goalID; self.recurringID = recurringID
+        self.ddlID = ddlID; self.ddlSubtaskID = ddlSubtaskID
     }
 
     init(from decoder: Decoder) throws {
@@ -114,12 +119,16 @@ struct TaskItem: Codable, Identifiable, Equatable {
         doneAt = try c.decodeIfPresent(Date.self, forKey: .doneAt)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         day = try c.decodeIfPresent(String.self, forKey: .day)
+        let wk = try c.decodeIfPresent(String.self, forKey: .weekKey)
+        weekKey = day == nil ? wk : nil
         startMinute = try c.decodeIfPresent(Int.self, forKey: .startMinute)
         durationMinutes = try c.decodeIfPresent(Int.self, forKey: .durationMinutes) ?? 60
         priority = try c.decodeIfPresent(Int.self, forKey: .priority) ?? 1
         urgencyColor = try c.decodeIfPresent(Int.self, forKey: .urgencyColor)
         goalID = try c.decodeIfPresent(UUID.self, forKey: .goalID)
         recurringID = try c.decodeIfPresent(UUID.self, forKey: .recurringID)
+        ddlID = try c.decodeIfPresent(UUID.self, forKey: .ddlID)
+        ddlSubtaskID = try c.decodeIfPresent(UUID.self, forKey: .ddlSubtaskID)
     }
 
     var effectiveUrgency: TaskUrgency {
@@ -153,15 +162,57 @@ struct Milestone: Codable, Identifiable, Equatable {
     }
 }
 
+/// 长期规划看重的人生维度（内置 8 大精选维度，支持用户自由增删改与排序）
+struct LifeDimension: Codable, Identifiable, Equatable {
+    var id: String
+    var customName: String = ""
+    var icon: String
+    var colorIndex: Int
+
+    static let palette: [Color] = [.pink, .blue, .purple, .green, .indigo, .orange, .red, .teal]
+    static let iconOptions: [String] = [
+        "✨", "💼", "🎨", "🏃", "📚", "💰", "❤️", "🌍",
+        "🧠", "🎵", "🏋️", "🧘", "👗", "💻", "🎓", "🏠",
+        "🌱", "✈️", "📷", "🍳", "🏆", "🐾", "☀️", "🎯"
+    ]
+
+    static let builtInIDs: Set<String> = [
+        "appearance", "career", "hobbies", "health",
+        "mind", "finance", "relationships", "lifestyle"
+    ]
+
+    static let defaults: [LifeDimension] = [
+        LifeDimension(id: "appearance", icon: "✨", colorIndex: 0),
+        LifeDimension(id: "career", icon: "💼", colorIndex: 1),
+        LifeDimension(id: "hobbies", icon: "🎨", colorIndex: 2),
+        LifeDimension(id: "health", icon: "🏃", colorIndex: 3),
+        LifeDimension(id: "mind", icon: "📚", colorIndex: 4),
+        LifeDimension(id: "finance", icon: "💰", colorIndex: 5),
+        LifeDimension(id: "relationships", icon: "❤️", colorIndex: 6),
+        LifeDimension(id: "lifestyle", icon: "🌍", colorIndex: 7),
+    ]
+
+    var color: Color { Self.palette[abs(colorIndex) % Self.palette.count] }
+
+    var displayName: String {
+        let trimmed = customName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        if Self.builtInIDs.contains(id) { return L("dim.\(id)") }
+        return L("dim.untitled")
+    }
+}
+
 struct Goal: Codable, Identifiable, Equatable {
     var id = UUID()
     var title: String
     var why: String = ""
+    var dimensionID: String? = nil
     var startDate: Date? = nil
     var targetDate: Date? = nil
     var milestones: [Milestone] = []
     var colorIndex = 0
     var completed = false
+    var collapsed = false
     var createdAt = Date()
 
     static let palette: [Color] = [.orange, .blue, .green, .purple, .pink, .teal]
@@ -171,12 +222,13 @@ struct Goal: Codable, Identifiable, Equatable {
         targetDate ?? Calendar.current.date(byAdding: .month, value: 3, to: effectiveStart) ?? effectiveStart
     }
 
-    init(id: UUID = UUID(), title: String, why: String = "", startDate: Date? = Date(),
-         targetDate: Date? = nil, milestones: [Milestone] = [], colorIndex: Int = 0,
-         completed: Bool = false, createdAt: Date = Date()) {
-        self.id = id; self.title = title; self.why = why; self.startDate = startDate
-        self.targetDate = targetDate; self.milestones = milestones; self.colorIndex = colorIndex
-        self.completed = completed; self.createdAt = createdAt
+    init(id: UUID = UUID(), title: String, why: String = "", dimensionID: String? = nil,
+         startDate: Date? = Date(), targetDate: Date? = nil, milestones: [Milestone] = [],
+         colorIndex: Int = 0, completed: Bool = false, collapsed: Bool = false, createdAt: Date = Date()) {
+        self.id = id; self.title = title; self.why = why; self.dimensionID = dimensionID
+        self.startDate = startDate; self.targetDate = targetDate; self.milestones = milestones
+        self.colorIndex = colorIndex; self.completed = completed; self.collapsed = collapsed
+        self.createdAt = createdAt
     }
 
     init(from decoder: Decoder) throws {
@@ -184,11 +236,13 @@ struct Goal: Codable, Identifiable, Equatable {
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         title = try c.decode(String.self, forKey: .title)
         why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""
+        dimensionID = try c.decodeIfPresent(String.self, forKey: .dimensionID)
         startDate = try c.decodeIfPresent(Date.self, forKey: .startDate)
         targetDate = try c.decodeIfPresent(Date.self, forKey: .targetDate)
         milestones = try c.decodeIfPresent([Milestone].self, forKey: .milestones) ?? []
         colorIndex = try c.decodeIfPresent(Int.self, forKey: .colorIndex) ?? 0
         completed = try c.decodeIfPresent(Bool.self, forKey: .completed) ?? false
+        collapsed = try c.decodeIfPresent(Bool.self, forKey: .collapsed) ?? false
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
     }
 }
@@ -275,18 +329,87 @@ struct DailyReview: Codable, Equatable {
     }
 }
 
+/// 项目 DDL 拆分子步骤（支持一键派发到今日计划或本周随心办，勾选状态双向同步）
+struct DDLSubtask: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var done: Bool = false
+    var linkedTaskID: UUID? = nil
+}
+
+/// 项目硬截止 DDL（精确到日期与时刻、实时倒计时、拆分子步骤派发、桌面宠物临期预警）
+struct ProjectDDL: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var category: String = ""
+    var note: String = ""
+    var dueDate: Date
+    var urgencyColor: Int = TaskUrgency.critical.rawValue
+    var subtasks: [DDLSubtask] = []
+    var completed: Bool = false
+    var completedAt: Date? = nil
+    var pinnedCountdown: Bool = false
+    var collapsed: Bool = false
+    var createdAt: Date = Date()
+
+    var effectiveUrgency: TaskUrgency {
+        TaskUrgency(rawValue: urgencyColor) ?? .critical
+    }
+
+    var color: Color { effectiveUrgency.color }
+
+    var stepProgress: Double {
+        if completed { return 1.0 }
+        guard !subtasks.isEmpty else { return 0 }
+        return Double(subtasks.filter(\.done).count) / Double(subtasks.count)
+    }
+
+    /// 格式化剩余倒计时文案（compact=true 用于桌面宠物悬浮角标）
+    static func formatCountdown(to due: Date, now: Date = Date(), compact: Bool = false) -> (text: String, isOverdue: Bool) {
+        let diff = Int(due.timeIntervalSince(now))
+        if diff < 0 {
+            let absSec = abs(diff)
+            let d = absSec / 86400
+            let h = (absSec % 86400) / 3600
+            let m = (absSec % 3600) / 60
+            if compact {
+                return (d > 0 ? L("ddl.overdueCompactD", d) : L("ddl.overdueCompactH", max(1, h)), true)
+            }
+            return (d > 0 ? L("ddl.overdueDH", d, h) : L("ddl.overdueHM", h, m), true)
+        }
+        let d = diff / 86400
+        let h = (diff % 86400) / 3600
+        let m = (diff % 3600) / 60
+        let s = diff % 60
+        if compact {
+            if d > 0 { return (L("ddl.compactDH", d, h), false) }
+            return (String(format: "%02d:%02d:%02d", h, m, s), false)
+        }
+        if d >= 7 {
+            return (L("ddl.remainDHM", d, h, m), false)
+        } else if d > 0 {
+            return (String(format: "%@ %02d:%02d:%02d", L("ddl.daysPrefix", d), h, m, s), false)
+        } else {
+            return (String(format: "%02d:%02d:%02d", h, m, s), false)
+        }
+    }
+}
+
 struct PlannerData: Codable {
     var tasks: [TaskItem] = []
     var goals: [Goal] = []
+    var dimensions: [LifeDimension] = LifeDimension.defaults
+    var projectDDLs: [ProjectDDL] = []
     var memos: [Memo] = []
     var weekFocus: [String: String] = [:]   // 周一日期 -> 本周重点
     var recurringTasks: [RecurringTask] = []
     var dailyReviews: [String: DailyReview] = [:]   // yyyy-MM-dd -> 每日复盘随笔
 
-    init(tasks: [TaskItem] = [], goals: [Goal] = [], memos: [Memo] = [],
-         weekFocus: [String: String] = [:], recurringTasks: [RecurringTask] = [],
-         dailyReviews: [String: DailyReview] = [:]) {
-        self.tasks = tasks; self.goals = goals; self.memos = memos
+    init(tasks: [TaskItem] = [], goals: [Goal] = [], dimensions: [LifeDimension] = LifeDimension.defaults,
+         projectDDLs: [ProjectDDL] = [], memos: [Memo] = [], weekFocus: [String: String] = [:],
+         recurringTasks: [RecurringTask] = [], dailyReviews: [String: DailyReview] = [:]) {
+        self.tasks = tasks; self.goals = goals; self.dimensions = dimensions
+        self.projectDDLs = projectDDLs; self.memos = memos
         self.weekFocus = weekFocus; self.recurringTasks = recurringTasks
         self.dailyReviews = dailyReviews
     }
@@ -295,6 +418,8 @@ struct PlannerData: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         tasks = try c.decodeIfPresent([TaskItem].self, forKey: .tasks) ?? []
         goals = try c.decodeIfPresent([Goal].self, forKey: .goals) ?? []
+        dimensions = try c.decodeIfPresent([LifeDimension].self, forKey: .dimensions) ?? LifeDimension.defaults
+        projectDDLs = try c.decodeIfPresent([ProjectDDL].self, forKey: .projectDDLs) ?? []
         memos = try c.decodeIfPresent([Memo].self, forKey: .memos) ?? []
         weekFocus = try c.decodeIfPresent([String: String].self, forKey: .weekFocus) ?? [:]
         recurringTasks = try c.decodeIfPresent([RecurringTask].self, forKey: .recurringTasks) ?? []
@@ -348,6 +473,12 @@ enum Day {
         let start = cal.date(byAdding: .day, value: offset * 7, to: thisWeekStart) ?? thisWeekStart
         let count = workdaysOnly ? 5 : 7
         return (0..<count).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    /// 某日期所在周的周一 key（yyyy-MM-dd）
+    static func mondayKey(for date: Date = Date()) -> String {
+        let start = mondayCalendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date
+        return key(start)
     }
 
     /// 某日期所在周相对本周的偏移周数（0 为本周）
@@ -555,7 +686,10 @@ final class PlannerStore: ObservableObject {
     }
     var todayPending: [TaskItem] { tasks(on: Day.today).filter { !$0.done } }
     var todayDone: [TaskItem] { tasks(on: Day.today).filter { $0.done } }
-    var someday: [TaskItem] { sorted(data.tasks.filter { $0.day == nil }) }
+    var someday: [TaskItem] { sorted(data.tasks.filter { $0.day == nil && $0.weekKey == nil }) }
+    func weekAnytimeTasks(weekKey: String) -> [TaskItem] {
+        sorted(data.tasks.filter { $0.day == nil && $0.weekKey == weekKey })
+    }
     func tasks(for goal: UUID) -> [TaskItem] { data.tasks.filter { $0.goalID == goal } }
     func goal(_ id: UUID) -> Goal? { data.goals.first { $0.id == id } }
 
@@ -655,12 +789,12 @@ final class PlannerStore: ObservableObject {
     }
 
     // MARK: 任务操作
-    func addTask(_ title: String, day: String?, startMinute: Int? = nil, durationMinutes: Int = 60,
+    func addTask(_ title: String, day: String?, weekKey: String? = nil, startMinute: Int? = nil, durationMinutes: Int = 60,
                  priority: Int = 1, urgencyColor: Int? = nil, goalID: UUID? = nil) {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         let prio = urgencyColor.flatMap(TaskUrgency.init(rawValue:))?.legacyPriority ?? priority
-        data.tasks.append(TaskItem(title: t, day: day, startMinute: startMinute,
+        data.tasks.append(TaskItem(title: t, day: day, weekKey: day == nil ? weekKey : nil, startMinute: startMinute,
                                    durationMinutes: durationMinutes, priority: prio,
                                    urgencyColor: urgencyColor, goalID: goalID))
     }
@@ -675,8 +809,15 @@ final class PlannerStore: ObservableObject {
     func toggle(_ id: UUID) {
         guard let i = data.tasks.firstIndex(where: { $0.id == id }) else { return }
         data.tasks[i].done.toggle()
-        data.tasks[i].doneAt = data.tasks[i].done ? Date() : nil
-        if data.tasks[i].done {
+        let isDone = data.tasks[i].done
+        data.tasks[i].doneAt = isDone ? Date() : nil
+        // 若关联了项目 DDL 的子步骤，双向同步完成状态
+        if let did = data.tasks[i].ddlID, let sid = data.tasks[i].ddlSubtaskID,
+           let di = data.projectDDLs.firstIndex(where: { $0.id == did }),
+           let si = data.projectDDLs[di].subtasks.firstIndex(where: { $0.id == sid }) {
+            data.projectDDLs[di].subtasks[si].done = isDone
+        }
+        if isDone {
             let wasToday = data.tasks[i].day == Day.today
             let allDone = wasToday && todayPending.isEmpty
             PetModel.shared.celebrateTask(allDone: allDone)
@@ -686,23 +827,106 @@ final class PlannerStore: ObservableObject {
     func modify(_ id: UUID, _ change: (inout TaskItem) -> Void) {
         guard let i = data.tasks.firstIndex(where: { $0.id == id }) else { return }
         change(&data.tasks[i])
+        // 一旦排到具体某一天，自动脱离「本周随心办」池
+        if data.tasks[i].day != nil {
+            data.tasks[i].weekKey = nil
+        }
     }
 
-    func delete(_ id: UUID) { data.tasks.removeAll { $0.id == id } }
+    func delete(_ id: UUID) {
+        for di in data.projectDDLs.indices {
+            for si in data.projectDDLs[di].subtasks.indices where data.projectDDLs[di].subtasks[si].linkedTaskID == id {
+                data.projectDDLs[di].subtasks[si].linkedTaskID = nil
+            }
+        }
+        data.tasks.removeAll { $0.id == id }
+    }
 
     func titleBinding(_ id: UUID) -> Binding<String> {
         Binding(get: { self.data.tasks.first { $0.id == id }?.title ?? "" },
                 set: { v in self.modify(id) { $0.title = v } })
     }
 
-    // MARK: 目标
+    // MARK: 目标与人生维度
     @discardableResult
-    func addGoal() -> UUID {
-        let start = Date()
-        let end = Calendar.current.date(byAdding: .month, value: 3, to: start)
-        let g = Goal(title: "", startDate: start, targetDate: end, colorIndex: data.goals.count)
+    func addGoal(dimensionID: String? = nil) -> UUID {
+        let start = Calendar.current.startOfDay(for: Date())
+        let end = Calendar.current.date(byAdding: .day, value: 29, to: start)
+        let colorIdx: Int = {
+            if let did = dimensionID, let dim = dimension(for: did) {
+                return dim.colorIndex % Goal.palette.count
+            }
+            return data.goals.count
+        }()
+        let g = Goal(title: "", dimensionID: dimensionID, startDate: start, targetDate: end, colorIndex: colorIdx)
         data.goals.insert(g, at: 0)
         return g.id
+    }
+
+    func dimension(for id: String?) -> LifeDimension? {
+        guard let id else { return nil }
+        return data.dimensions.first { $0.id == id }
+    }
+
+    func goals(in dimensionID: String?) -> [Goal] {
+        data.goals.filter { $0.dimensionID == dimensionID }
+    }
+
+    func dimensionStats(_ dimensionID: String) -> (goals: [Goal], checkedDays: Int, totalDays: Int, progress: Double) {
+        let gs = data.goals.filter { $0.dimensionID == dimensionID }
+        guard !gs.isEmpty else { return ([], 0, 0, 0) }
+        var checked = 0
+        var total = 0
+        var progSum = 0.0
+        for g in gs {
+            let st = checkInStats(for: g)
+            checked += st.checkedDays
+            total += st.totalDays
+            progSum += st.progress
+        }
+        return (gs, checked, total, progSum / Double(gs.count))
+    }
+
+    func addDimension(name: String, icon: String, colorIndex: Int) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let ic = icon.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "✨" : icon.trimmingCharacters(in: .whitespacesAndNewlines)
+        data.dimensions.append(LifeDimension(id: UUID().uuidString, customName: trimmed, icon: ic, colorIndex: colorIndex))
+    }
+
+    func restoreBuiltInDimension(_ preset: LifeDimension) {
+        guard !data.dimensions.contains(where: { $0.id == preset.id }) else { return }
+        data.dimensions.append(preset)
+    }
+
+    func modifyDimension(_ id: String, _ change: (inout LifeDimension) -> Void) {
+        guard let i = data.dimensions.firstIndex(where: { $0.id == id }) else { return }
+        change(&data.dimensions[i])
+    }
+
+    func moveDimension(from idx: Int, offset: Int) {
+        let dest = idx + offset
+        guard data.dimensions.indices.contains(idx), data.dimensions.indices.contains(dest) else { return }
+        data.dimensions.swapAt(idx, dest)
+    }
+
+    func reorderDimension(fromID: String, toID: String) {
+        guard fromID != toID,
+              let fromIdx = data.dimensions.firstIndex(where: { $0.id == fromID }),
+              let toIdx = data.dimensions.firstIndex(where: { $0.id == toID }) else { return }
+        let item = data.dimensions.remove(at: fromIdx)
+        data.dimensions.insert(item, at: toIdx)
+    }
+
+    func deleteDimension(_ id: String) {
+        data.dimensions.removeAll { $0.id == id }
+        for i in data.goals.indices where data.goals[i].dimensionID == id {
+            data.goals[i].dimensionID = nil
+        }
+    }
+
+    func resetDefaultDimensions() {
+        data.dimensions = LifeDimension.defaults
     }
 
     func modifyGoal(_ id: UUID, _ change: (inout Goal) -> Void) {
@@ -710,10 +934,216 @@ final class PlannerStore: ObservableObject {
         change(&data.goals[i])
     }
 
+    func setAllGoalsCollapsed(_ collapsed: Bool) {
+        for i in data.goals.indices {
+            data.goals[i].collapsed = collapsed
+        }
+    }
+
     func deleteGoal(_ id: UUID) {
         data.goals.removeAll { $0.id == id }
         data.recurringTasks.removeAll { $0.goalID == id }
         for i in data.tasks.indices where data.tasks[i].goalID == id { data.tasks[i].goalID = nil }
+    }
+
+    // MARK: 项目 DDL（倒计时、子步骤派发今日/本周、桌面宠物临期预警）
+
+    static func defaultDDLDueDate(daysFromNow: Int = 3) -> Date {
+        let cal = Calendar.current
+        let base = cal.date(byAdding: .day, value: daysFromNow, to: cal.startOfDay(for: Date())) ?? Date()
+        return cal.date(bySettingHour: 23, minute: 59, second: 0, of: base) ?? base
+    }
+
+    var pinnedCountdownDDL: ProjectDDL? {
+        data.projectDDLs
+            .filter { !$0.completed && $0.pinnedCountdown }
+            .sorted { $0.dueDate < $1.dueDate }
+            .first
+    }
+
+    var nearestActiveDDL: ProjectDDL? {
+        data.projectDDLs
+            .filter { !$0.completed }
+            .sorted { $0.dueDate < $1.dueDate }
+            .first
+    }
+
+    @discardableResult
+    func addDDL(title: String = "", category: String = "", dueDate: Date? = nil,
+                urgencyColor: Int = TaskUrgency.critical.rawValue) -> UUID {
+        let item = ProjectDDL(
+            title: title,
+            category: category,
+            dueDate: dueDate ?? Self.defaultDDLDueDate(daysFromNow: 3),
+            urgencyColor: urgencyColor,
+            pinnedCountdown: data.projectDDLs.filter({ !$0.completed }).isEmpty
+        )
+        data.projectDDLs.insert(item, at: 0)
+        return item.id
+    }
+
+    func ddl(_ id: UUID) -> ProjectDDL? {
+        data.projectDDLs.first { $0.id == id }
+    }
+
+    func modifyDDL(_ id: UUID, _ change: (inout ProjectDDL) -> Void) {
+        guard let i = data.projectDDLs.firstIndex(where: { $0.id == id }) else { return }
+        change(&data.projectDDLs[i])
+    }
+
+    func ddlBinding<T>(_ id: UUID, _ path: WritableKeyPath<ProjectDDL, T>, default def: T) -> Binding<T> {
+        Binding(get: { self.ddl(id)?[keyPath: path] ?? def },
+                set: { v in self.modifyDDL(id) { $0[keyPath: path] = v } })
+    }
+
+    func toggleDDLCompleted(_ id: UUID) {
+        guard let i = data.projectDDLs.firstIndex(where: { $0.id == id }) else { return }
+        data.projectDDLs[i].completed.toggle()
+        if data.projectDDLs[i].completed {
+            data.projectDDLs[i].completedAt = Date()
+            data.projectDDLs[i].pinnedCountdown = false
+            PetModel.shared.celebrateGoal()
+        } else {
+            data.projectDDLs[i].completedAt = nil
+        }
+    }
+
+    func togglePinDDLCountdown(_ id: UUID) {
+        guard let i = data.projectDDLs.firstIndex(where: { $0.id == id }) else { return }
+        let newState = !data.projectDDLs[i].pinnedCountdown
+        for idx in data.projectDDLs.indices {
+            data.projectDDLs[idx].pinnedCountdown = (idx == i) ? newState : false
+        }
+    }
+
+    func deleteDDL(_ id: UUID) {
+        data.projectDDLs.removeAll { $0.id == id }
+        for i in data.tasks.indices where data.tasks[i].ddlID == id {
+            data.tasks[i].ddlID = nil
+            data.tasks[i].ddlSubtaskID = nil
+        }
+    }
+
+    func addDDLSubtask(ddlID: UUID, title: String) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let i = data.projectDDLs.firstIndex(where: { $0.id == ddlID }) else { return }
+        data.projectDDLs[i].subtasks.append(DDLSubtask(title: t))
+    }
+
+    func toggleDDLSubtask(ddlID: UUID, subtaskID: UUID) {
+        guard let di = data.projectDDLs.firstIndex(where: { $0.id == ddlID }),
+              let si = data.projectDDLs[di].subtasks.firstIndex(where: { $0.id == subtaskID }) else { return }
+        data.projectDDLs[di].subtasks[si].done.toggle()
+        let isDone = data.projectDDLs[di].subtasks[si].done
+        if let tid = data.projectDDLs[di].subtasks[si].linkedTaskID,
+           let ti = data.tasks.firstIndex(where: { $0.id == tid }) {
+            data.tasks[ti].done = isDone
+            data.tasks[ti].doneAt = isDone ? Date() : nil
+        }
+        if isDone {
+            PetModel.shared.celebrateTask(allDone: false)
+        }
+    }
+
+    func deleteDDLSubtask(ddlID: UUID, subtaskID: UUID) {
+        guard let di = data.projectDDLs.firstIndex(where: { $0.id == ddlID }),
+              let si = data.projectDDLs[di].subtasks.firstIndex(where: { $0.id == subtaskID }) else { return }
+        let linkedID = data.projectDDLs[di].subtasks[si].linkedTaskID
+        data.projectDDLs[di].subtasks.remove(at: si)
+        if let tid = linkedID, let ti = data.tasks.firstIndex(where: { $0.id == tid }) {
+            data.tasks[ti].ddlSubtaskID = nil
+        }
+    }
+
+    /// 一键将项目 DDL 子步骤派发到「今日计划」或「本周随心办」
+    func dispatchDDLSubtask(ddlID: UUID, subtaskID: UUID, toToday: Bool) {
+        guard let di = data.projectDDLs.firstIndex(where: { $0.id == ddlID }),
+              let si = data.projectDDLs[di].subtasks.firstIndex(where: { $0.id == subtaskID }) else { return }
+        let proj = data.projectDDLs[di]
+        let sub = proj.subtasks[si]
+        let prefix = proj.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fullTitle = prefix.isEmpty ? sub.title : "[\(prefix)] \(sub.title)"
+
+        if let existingID = sub.linkedTaskID,
+           let ti = data.tasks.firstIndex(where: { $0.id == existingID }) {
+            if toToday {
+                data.tasks[ti].day = Day.today
+                data.tasks[ti].weekKey = nil
+            } else {
+                data.tasks[ti].day = nil
+                data.tasks[ti].startMinute = nil
+                data.tasks[ti].weekKey = Day.mondayKey()
+            }
+            data.tasks[ti].title = fullTitle
+            return
+        }
+
+        let prio = proj.effectiveUrgency.legacyPriority
+        let newTask = TaskItem(
+            title: fullTitle,
+            done: sub.done,
+            doneAt: sub.done ? Date() : nil,
+            day: toToday ? Day.today : nil,
+            weekKey: toToday ? nil : Day.mondayKey(),
+            urgencyColor: proj.urgencyColor,
+            ddlID: proj.id,
+            ddlSubtaskID: sub.id
+        )
+        let _ = prio
+        data.tasks.append(newTask)
+        data.projectDDLs[di].subtasks[si].linkedTaskID = newTask.id
+    }
+
+    /// 每秒巡检即将到期的项目 DDL（剩 3 天 / 剩 1 天 / 剩 3 小时 / 到点截止），触发桌面宠物预警
+    func checkUpcomingDDLs() {
+        guard UserDefaults.standard.bool(forKey: Settings.ddlAlertEnabled) else { return }
+        let now = Date()
+        var notified = Set(UserDefaults.standard.stringArray(forKey: "notifiedDDLStages") ?? [])
+        var dirty = false
+
+        let active = data.projectDDLs
+            .filter { !$0.completed }
+            .sorted { $0.dueDate < $1.dueDate }
+
+        for ddl in active {
+            let remain = ddl.dueDate.timeIntervalSince(now)
+            let age = now.timeIntervalSince(ddl.createdAt)
+            let dueStamp = Int(ddl.dueDate.timeIntervalSince1970)
+
+            let stage: String? = {
+                if remain <= 0 && remain >= -300 {
+                    return "due"
+                } else if age >= 30 && remain > 0 && remain <= 3 * 3600 {
+                    return "3h"
+                } else if age >= 30 && remain > 3 * 3600 && remain <= 24 * 3600 {
+                    return "1d"
+                } else if age >= 30 && remain > 24 * 3600 && remain <= 72 * 3600 {
+                    return "3d"
+                }
+                return nil
+            }()
+
+            guard let st = stage else { continue }
+            let key = "\(ddl.id.uuidString):\(dueStamp):\(st)"
+            guard !notified.contains(key) else { continue }
+
+            notified.insert(key)
+            dirty = true
+            let cd = ProjectDDL.formatCountdown(to: ddl.dueDate, now: now, compact: false).text
+            PetModel.shared.remindDDL(ddl, stage: st, remainText: cd)
+            let title = ddl.title.isEmpty ? L("ddl.untitled") : ddl.title
+            Notifier.send(
+                title: L("notify.ddlTitle"),
+                body: st == "due" ? L("pet.ddlDueNow", title) : L("notify.ddlBody", title, cd)
+            )
+            break
+        }
+
+        if dirty {
+            // 控制缓存大小
+            let trimmed = Array(notified.suffix(300))
+            UserDefaults.standard.set(trimmed, forKey: "notifiedDDLStages")
+        }
     }
 
     // MARK: 周期性待办
@@ -795,13 +1225,22 @@ final class PlannerStore: ObservableObject {
         if changed { scheduleSave() }
     }
 
+    /// 按「已打卡天数 / 目标设定总天数」衡量长期目标进度
+    func checkInStats(for g: Goal) -> (checkedDays: Int, totalDays: Int, progress: Double) {
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: g.effectiveStart)
+        let end = max(start, cal.startOfDay(for: g.effectiveEnd))
+        let totalDays = max(1, (cal.dateComponents([.day], from: start, to: end).day ?? 0) + 1)
+        let startKey = Day.key(start)
+        let endKey = Day.key(end)
+        let counts = activityCounts(for: g.id)
+        let checkedDays = min(totalDays, counts.filter { $0.value > 0 && $0.key >= startKey && $0.key <= endKey }.count)
+        let pct = g.completed ? 1.0 : (Double(checkedDays) / Double(totalDays))
+        return (checkedDays, totalDays, pct)
+    }
+
     func progress(_ g: Goal) -> Double {
-        if g.completed { return 1 }
-        let linked = tasks(for: g.id)
-        let total = g.milestones.count + linked.count
-        guard total > 0 else { return 0 }
-        let done = g.milestones.filter(\.done).count + linked.filter(\.done).count
-        return Double(done) / Double(total)
+        checkInStats(for: g).progress
     }
 
     func goalBinding<T>(_ id: UUID, _ path: WritableKeyPath<Goal, T>, default def: T) -> Binding<T> {

@@ -126,7 +126,14 @@ struct TaskMenu: View {
         }
         Button(L("task.doToday")) { store.modify(task.id) { $0.day = Day.today } }
         Button(L("task.doTomorrow")) { store.modify(task.id) { $0.day = Day.offset(1) } }
-        Button(L("task.noDate")) { store.modify(task.id) { $0.day = nil; $0.startMinute = nil } }
+        Button(L("task.doThisWeek")) {
+            store.modify(task.id) {
+                $0.day = nil
+                $0.startMinute = nil
+                $0.weekKey = Day.mondayKey()
+            }
+        }
+        Button(L("task.noDate")) { store.modify(task.id) { $0.day = nil; $0.weekKey = nil; $0.startMinute = nil } }
         Divider()
         Menu(L("task.urgency")) {
             ForEach(TaskUrgency.ordered) { u in
@@ -415,6 +422,7 @@ struct UrgencyQuickMenu: View {
 /// 右侧可折叠待办池（未安排日期的待办，可直接拖进今日时间轴或本周某一天）
 struct BacklogSidebar: View {
     var showMoveToAnytime = true
+    var targetWeekKey: String? = nil
     @ObservedObject var store = PlannerStore.shared
     @LocalState private var targeted = false
     @LocalState private var newUrgency: TaskUrgency = .high
@@ -431,7 +439,7 @@ struct BacklogSidebar: View {
                 Spacer()
                 if hasDone {
                     Button(L("backlog.clearDone")) {
-                        withAnimation { store.data.tasks.removeAll { $0.day == nil && $0.done } }
+                        withAnimation { store.data.tasks.removeAll { $0.day == nil && $0.weekKey == nil && $0.done } }
                     }
                     .buttonStyle(.link).font(.caption2)
                 }
@@ -451,7 +459,7 @@ struct BacklogSidebar: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(items) { t in
-                            BacklogItemRow(task: t, showMoveToAnytime: showMoveToAnytime)
+                            BacklogItemRow(task: t, showMoveToAnytime: showMoveToAnytime, targetWeekKey: targetWeekKey)
                         }
                     }
                 }
@@ -467,7 +475,7 @@ struct BacklogSidebar: View {
         .dropDestination(for: String.self) { ids, _ in
             for s in ids {
                 if let id = UUID(uuidString: s) {
-                    store.modify(id) { $0.day = nil; $0.startMinute = nil }
+                    store.modify(id) { $0.day = nil; $0.weekKey = nil; $0.startMinute = nil }
                 }
             }
             return true
@@ -478,25 +486,33 @@ struct BacklogSidebar: View {
 struct BacklogItemRow: View {
     let task: TaskItem
     var showMoveToAnytime = true
+    var targetWeekKey: String? = nil
     @ObservedObject var store = PlannerStore.shared
     @LocalState private var hoverArrow = false
 
     var body: some View {
+        let tipText = targetWeekKey != nil ? L("backlog.moveWeekAnytime") : L("backlog.moveAnytime")
         HStack(spacing: 4) {
             TaskRow(task: task, showDay: false, compact: true)
-            if showMoveToAnytime {
+            if showMoveToAnytime || targetWeekKey != nil {
                 Button {
-                    withAnimation { store.modify(task.id) { $0.day = Day.today; $0.startMinute = nil } }
+                    withAnimation {
+                        if let wk = targetWeekKey {
+                            store.modify(task.id) { $0.day = nil; $0.startMinute = nil; $0.weekKey = wk }
+                        } else {
+                            store.modify(task.id) { $0.day = Day.today; $0.startMinute = nil }
+                        }
+                    }
                 } label: {
                     Image(systemName: hoverArrow ? "arrow.left.circle.fill" : "arrow.left.circle")
                         .foregroundStyle(.orange)
                 }
                 .buttonStyle(.plain)
-                .help(L("backlog.moveAnytime"))
+                .help(tipText)
                 .onHover { hoverArrow = $0 }
                 .overlay(alignment: .trailing) {
                     if hoverArrow {
-                        Text(L("backlog.moveAnytime"))
+                        Text(tipText)
                             .font(.system(size: 10, weight: .medium))
                             .fixedSize()
                             .padding(.horizontal, 6).padding(.vertical, 3)
@@ -1187,12 +1203,19 @@ struct WeekView: View {
     @LocalState private var weekOffset = 0
     @LocalState private var showRecurringManager = false
     @LocalState private var showWeekPicker = false
+    @LocalState private var anytimeUrgency: TaskUrgency = .high
+    @LocalState private var anytimeTargeted = false
 
     var body: some View {
         let days = Day.weekDays(offset: weekOffset, workdaysOnly: workdaysOnly)
+        let allWeekDays = Day.weekDays(offset: weekOffset, workdaysOnly: false)
+        let mondayDate = allWeekDays.first ?? Date()
+        let mondayKey = Day.key(mondayDate)
         let keys = days.map(Day.key)
         let weekTasks = store.data.tasks.filter { t in t.day.map(keys.contains) ?? false }
-        let doneCount = weekTasks.filter(\.done).count
+        let weekAnytime = store.weekAnytimeTasks(weekKey: mondayKey)
+        let totalCount = weekTasks.count + weekAnytime.count
+        let doneCount = weekTasks.filter(\.done).count + weekAnytime.filter(\.done).count
 
         HStack(spacing: 0) {
             ScrollView {
@@ -1207,7 +1230,7 @@ struct WeekView: View {
                             }
                         }
                         Spacer()
-                        ProgressRing(done: doneCount, total: weekTasks.count, size: 42)
+                        ProgressRing(done: doneCount, total: totalCount, size: 42)
                         Button { showRecurringManager = true } label: {
                             Label(L("rec.short"), systemImage: "repeat")
                         }
@@ -1241,23 +1264,91 @@ struct WeekView: View {
                         .controlSize(.small)
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(L("week.focus"), systemImage: "scope").font(.subheadline.weight(.semibold))
-                        let focusBinding = store.focusBinding(weekStart: days.first ?? Date())
-                        ZStack(alignment: .topLeading) {
-                            TextEditor(text: focusBinding)
-                                .font(.body)
-                                .scrollContentBackground(.hidden)
-                                .padding(6)
-                            if focusBinding.wrappedValue.isEmpty {
-                                Text(L("week.focusPlaceholder"))
-                                    .foregroundStyle(.tertiary)
-                                    .padding(.horizontal, 11).padding(.vertical, 6)
-                                    .allowsHitTesting(false)
+                    // 第 3 行：左侧「本周重点」 + 右侧「本周随心办」（可勾选、可与每日分栏及待办池双向拖拽）
+                    HStack(alignment: .top, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label(L("week.focus"), systemImage: "scope")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.orange)
+                            let focusBinding = store.focusBinding(weekStart: mondayDate)
+                            ZStack(alignment: .topLeading) {
+                                TextEditor(text: focusBinding)
+                                    .font(.body)
+                                    .scrollContentBackground(.hidden)
+                                    .padding(6)
+                                if focusBinding.wrappedValue.isEmpty {
+                                    Text(L("week.focusPlaceholder"))
+                                        .foregroundStyle(.tertiary)
+                                        .padding(.horizontal, 11).padding(.vertical, 6)
+                                        .allowsHitTesting(false)
+                                }
+                            }
+                            .frame(minHeight: 96, maxHeight: 150)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor).opacity(0.65)))
+                        }
+                        .padding(10)
+                        .frame(minWidth: 260, maxWidth: 380, alignment: .topLeading)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.07)))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.orange.opacity(0.2), lineWidth: 1))
+
+                        // 本周随心办（这周想做、暂不限定周几的待办，可直接勾选或拖入下方任意一天）
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Label(L("week.anytimeTitle"), systemImage: "sparkles.rectangle.stack")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.teal)
+                                Text("\(weekAnytime.filter { !$0.done }.count)")
+                                    .font(.caption.monospacedDigit())
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .background(Capsule().fill(Color.teal.opacity(0.15)))
+                                    .foregroundStyle(.teal)
+                                Spacer()
+                                Text(L("week.anytimeHint"))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+
+                            HStack(spacing: 6) {
+                                UrgencyQuickMenu(urgency: $anytimeUrgency)
+                                QuickAddField(placeholder: L("week.anytimeAdd"), compact: true) { title in
+                                    store.addTask(title, day: nil, weekKey: mondayKey, urgencyColor: anytimeUrgency.rawValue)
+                                }
+                            }
+
+                            if weekAnytime.isEmpty {
+                                Text(L("week.anytimeEmpty"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.vertical, 8)
+                            } else {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    ForEach(weekAnytime) { t in
+                                        TaskRow(task: t, showDay: false, compact: true)
+                                    }
+                                }
                             }
                         }
-                        .frame(minHeight: 68, maxHeight: 110)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.08)))
+                        .padding(10)
+                        .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.teal.opacity(0.06)))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(anytimeTargeted ? Color.accentColor : Color.teal.opacity(0.22),
+                                        lineWidth: anytimeTargeted ? 2 : 1)
+                        )
+                        .dropDestination(for: String.self) { ids, _ in
+                            for s in ids {
+                                if let id = UUID(uuidString: s) {
+                                    store.modify(id) {
+                                        $0.day = nil
+                                        $0.startMinute = nil
+                                        $0.weekKey = mondayKey
+                                    }
+                                }
+                            }
+                            return true
+                        } isTargeted: { anytimeTargeted = $0 }
                     }
 
                     // 每天分栏：窗口窄时保持舒适列宽并横向滚动，绝不挤压错乱
@@ -1275,7 +1366,7 @@ struct WeekView: View {
 
             if showBacklog {
                 Divider()
-                BacklogSidebar(showMoveToAnytime: false)
+                BacklogSidebar(showMoveToAnytime: false, targetWeekKey: mondayKey)
             }
         }
         .onChange(of: weekOffset) { _, newOffset in

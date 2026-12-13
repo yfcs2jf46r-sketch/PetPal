@@ -8,7 +8,10 @@ enum PetPalMain {
     static func main() {
         let app = NSApplication.shared
         app.delegate = delegate
-        app.setActivationPolicy(.accessory)   // 不在 Dock 显示，只在菜单栏
+        // 使用标准 .regular 应用策略（不设置 LSUIElement），确保：
+        // 1. 中文输入法（系统拼音 / 搜狗等）候选词框在所有输入框中 100% 正常显示；
+        // 2. 主面板遵循标准 macOS 窗口前后层级，点击其它应用时自动退到后方。
+        app.setActivationPolicy(.regular)
         app.run()
     }
 }
@@ -28,10 +31,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
         petController = PetController(openPanel: { [weak self] tab in self?.openPanel(tab) })
         setupStatusItem()
+        observeExternalAppActivation()
         QuickCaptureController.shared.start()
+        PetVFXEngine.shared.start()
         ScreenTimeTracker.shared.start()
         Notifier.requestAuthorization()
         PetModel.shared.greet()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openPanel(PanelState.shared.tab ?? .today)
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -53,24 +63,74 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
                              backing: .buffered, defer: false)
             w.title = "PetPal"
             w.isReleasedWhenClosed = false
+            w.hidesOnDeactivate = false
             w.contentView = NSHostingView(rootView: MainPanelView())
             w.level = .normal
             w.collectionBehavior = [.managed, .participatesInCycle, .fullScreenPrimary]
             w.center()
             w.setFrameAutosaveName("PetPalMainPanel")   // 记住你手动调整后的大小和位置
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
-                // 面板关闭后回到「只在菜单栏」模式
-                NSApp.setActivationPolicy(.accessory)
-            }
             panelWindow = w
         }
-        // 菜单栏 App（accessory）的窗口在全屏空间里会被系统当作浮层一直盖在最上面，
-        // 打开面板时临时切成普通 App，让它和其它窗口一样正常前后切换（Dock 中暂时显示图标）
-        if NSApp.activationPolicy() != .regular {
-            NSApp.setActivationPolicy(.regular)
-        }
+        NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps])
         NSApp.activate(ignoringOtherApps: true)
+        panelWindow?.level = .normal
         panelWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// 当用户点击切换到其它普通应用（尤其当对方处于 macOS 全屏独立空间时，全屏背景无法浮到同空间普通窗口之上），
+    /// 若检测到主面板仍遮挡在当前活跃应用窗口前方，则自动收起主面板，绝不挡住正在使用的软件。
+    private func observeExternalAppActivation() {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let self,
+                  let panel = self.panelWindow,
+                  panel.isVisible,
+                  let other = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  other.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+                  other.activationPolicy == .regular else { return }
+
+            let panelNum = panel.windowNumber
+            let otherPID = other.processIdentifier
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                guard let self,
+                      let panel = self.panelWindow,
+                      panel.isVisible,
+                      !NSApp.isActive else { return }
+                if Self.isWindow(panelNum, orderedAboveApp: otherPID) {
+                    panel.orderOut(nil)
+                }
+            }
+        }
+    }
+
+    private static func isWindow(_ windowNumber: Int, orderedAboveApp pid: pid_t) -> Bool {
+        guard windowNumber > 0,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return false }
+        var myIndex: Int?
+        var otherIndex: Int?
+        for (idx, info) in list.enumerated() {
+            if myIndex == nil, (info[kCGWindowNumber as String] as? Int) == windowNumber {
+                myIndex = idx
+            }
+            if otherIndex == nil,
+               (info[kCGWindowOwnerPID as String] as? pid_t) == pid,
+               (info[kCGWindowLayer as String] as? Int) == 0,
+               let bounds = info[kCGWindowBounds as String] as? [String: Any],
+               let w = bounds["Width"] as? Double,
+               let h = bounds["Height"] as? Double,
+               w >= 360, h >= 240 {
+                otherIndex = idx
+            }
+            if myIndex != nil && otherIndex != nil { break }
+        }
+        if let m = myIndex, let o = otherIndex {
+            return m < o
+        }
+        return false
     }
 
     // MARK: 菜单栏
@@ -120,12 +180,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         menu.addItem(.separator())
         menu.addItem(item(L("menu.today"), #selector(openToday), "t"))
         menu.addItem(item(L("menu.week"), #selector(openWeek), ""))
+        menu.addItem(item(L("menu.ddl"), #selector(openDDL), "d"))
         menu.addItem(item(L("menu.goals"), #selector(openGoals), ""))
         menu.addItem(item(L("menu.aiAssistant"), #selector(openAIAssistant), ""))
         menu.addItem(item(L("menu.memo"), #selector(openMemo), ""))
         menu.addItem(item(L("menu.history"), #selector(openHistory), ""))
         menu.addItem(.separator())
         menu.addItem(item(L("menu.petLook"), #selector(openPet), ""))
+        menu.addItem(item(L("menu.vfx"), #selector(openVFX), ""))
         menu.addItem(item(L("menu.screenTime"), #selector(openScreenTime), ""))
         menu.addItem(item(L("menu.settings"), #selector(openSettings), ","))
         menu.addItem(.separator())
@@ -142,11 +204,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     @objc func openQuickCapture() { QuickCaptureController.shared.show() }
     @objc func openToday() { openPanel(.today) }
     @objc func openWeek() { openPanel(.week) }
+    @objc func openDDL() { openPanel(.ddl) }
     @objc func openGoals() { openPanel(.goals) }
     @objc func openAIAssistant() { openPanel(.aiAssistant) }
     @objc func openMemo() { openPanel(.memo) }
     @objc func openHistory() { openPanel(.history) }
     @objc func openPet() { openPanel(.pet) }
+    @objc func openVFX() { openPanel(.vfx) }
     @objc func openScreenTime() { openPanel(.screenTime) }
     @objc func openSettings() { openPanel(.settings) }
     @objc func quit() { NSApp.terminate(nil) }

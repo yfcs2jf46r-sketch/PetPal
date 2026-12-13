@@ -1,9 +1,9 @@
 import SwiftUI
 
-// MARK: - 长期规划（目标卡片 + 年度时间轴 + 月历视图）
+// MARK: - 长期规划（总览看板 + 目标卡片 + 年度时间轴 + 月历视图）
 
 enum GoalsViewMode: String, CaseIterable, Identifiable {
-    case cards, timeline, calendar
+    case overview, cards, timeline, calendar
     var id: String { rawValue }
 }
 
@@ -11,6 +11,7 @@ struct GoalsView: View {
     @ObservedObject var store = PlannerStore.shared
     @LocalState private var mode: GoalsViewMode = .cards
     @LocalState private var showCompleted = false
+    @LocalState private var jumpGoalID: UUID? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,11 +22,12 @@ struct GoalsView: View {
                 }
                 Spacer()
                 Picker("", selection: $mode) {
+                    Label(L("goal.view.overview"), systemImage: "square.grid.2x2").tag(GoalsViewMode.overview)
                     Label(L("goal.view.cards"), systemImage: "rectangle.grid.1x2").tag(GoalsViewMode.cards)
                     Label(L("goal.view.timeline"), systemImage: "chart.bar.xaxis").tag(GoalsViewMode.timeline)
                     Label(L("goal.view.calendar"), systemImage: "calendar").tag(GoalsViewMode.calendar)
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 280)
+                .pickerStyle(.segmented).labelsHidden().frame(width: 360)
 
                 Button {
                     AIAssistantBridge.shared.targetGoalID = nil
@@ -40,8 +42,9 @@ struct GoalsView: View {
 
                 Button {
                     withAnimation {
-                        _ = store.addGoal()
+                        let id = store.addGoal()
                         mode = .cards
+                        jumpGoalID = id
                     }
                 } label: {
                     Label(L("goal.new"), systemImage: "plus")
@@ -53,9 +56,30 @@ struct GoalsView: View {
             Divider()
 
             switch mode {
-            case .cards: cardsBody
-            case .timeline: GoalTimelineView()
-            case .calendar: GoalCalendarView()
+            case .overview:
+                GoalsOverviewView(
+                    onSelectGoal: { targetID, isCompleted in
+                        if isCompleted { showCompleted = true }
+                        store.modifyGoal(targetID) { $0.collapsed = false }
+                        mode = .cards
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            jumpGoalID = targetID
+                        }
+                    },
+                    onCreateGoalInDimension: { dimID in
+                        let id = store.addGoal(dimensionID: dimID)
+                        mode = .cards
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            jumpGoalID = id
+                        }
+                    }
+                )
+            case .cards:
+                cardsBody
+            case .timeline:
+                GoalTimelineView()
+            case .calendar:
+                GoalCalendarView()
             }
         }
     }
@@ -64,23 +88,480 @@ struct GoalsView: View {
         let active = store.data.goals.filter { !$0.completed }
         let finished = store.data.goals.filter { $0.completed }
 
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if active.isEmpty {
-                    EmptyHint(text: L("goal.empty"), icon: "mountain.2")
-                }
-                ForEach(active) { GoalCard(goalID: $0.id) }
-
-                if !finished.isEmpty {
-                    DisclosureGroup(isExpanded: $showCompleted) {
-                        ForEach(finished) { GoalCard(goalID: $0.id) }
-                    } label: {
-                        SectionHeader(title: L("goal.completed"), count: finished.count, color: .green)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if !store.data.goals.isEmpty {
+                        GoalsTopSummaryCard { targetID, isCompleted in
+                            if isCompleted { showCompleted = true }
+                            store.modifyGoal(targetID) { $0.collapsed = false }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                                withAnimation { proxy.scrollTo(targetID, anchor: .top) }
+                            }
+                        }
                     }
+
+                    LifeDimensionsBoardCard(
+                        onSelectGoal: { targetID, isCompleted in
+                            if isCompleted { showCompleted = true }
+                            store.modifyGoal(targetID) { $0.collapsed = false }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                                withAnimation { proxy.scrollTo(targetID, anchor: .top) }
+                            }
+                        },
+                        onCreateGoalInDimension: { dimID in
+                            let id = store.addGoal(dimensionID: dimID)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                                withAnimation { proxy.scrollTo(id, anchor: .top) }
+                            }
+                        }
+                    )
+
+                    if active.isEmpty {
+                        EmptyHint(text: L("goal.empty"), icon: "mountain.2")
+                    }
+                    ForEach(active) { g in
+                        GoalCard(goalID: g.id).id(g.id)
+                    }
+
+                    if !finished.isEmpty {
+                        DisclosureGroup(isExpanded: $showCompleted) {
+                            ForEach(finished) { g in
+                                GoalCard(goalID: g.id).id(g.id)
+                            }
+                        } label: {
+                            SectionHeader(title: L("goal.completed"), count: finished.count, color: .green)
+                        }
+                    }
+                }
+                .padding(24)
+            }
+            .onAppear {
+                if let target = jumpGoalID {
+                    DispatchQueue.main.async {
+                        withAnimation { proxy.scrollTo(target, anchor: .top) }
+                        jumpGoalID = nil
+                    }
+                }
+            }
+            .onChange(of: jumpGoalID) { _, target in
+                guard let target else { return }
+                withAnimation { proxy.scrollTo(target, anchor: .top) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { jumpGoalID = nil }
+            }
+        }
+    }
+}
+
+// MARK: - ⓪ 长期规划顶部总览（直接在最上方列出所有具体长期规划，并按打卡天数衡量进度）
+
+struct GoalsTopSummaryCard: View {
+    @ObservedObject var store = PlannerStore.shared
+    let onSelect: (UUID, Bool) -> Void
+
+    var body: some View {
+        let allGoals = store.data.goals
+        let activeGoals = allGoals.filter { !$0.completed }
+        let pool = activeGoals.isEmpty ? allGoals : activeGoals
+        let sumChecked = pool.reduce(0) { $0 + store.checkInStats(for: $1).checkedDays }
+        let sumTotal = pool.reduce(0) { $0 + store.checkInStats(for: $1).totalDays }
+        let avgPct: Int = {
+            guard !pool.isEmpty else { return 0 }
+            let avg = pool.reduce(0.0) { $0 + store.checkInStats(for: $1).progress } / Double(pool.count)
+            return Int((avg * 100).rounded())
+        }()
+
+        let allCollapsed = allGoals.allSatisfy(\.collapsed)
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Label(L("goal.topSummaryTitle", allGoals.count), systemImage: "list.bullet.clipboard")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(L("goal.topSummarySub", sumChecked, sumTotal, avgPct))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        store.setAllGoalsCollapsed(!allCollapsed)
+                    }
+                } label: {
+                    Label(allCollapsed ? L("goal.expandAll") : L("goal.collapseAll"),
+                          systemImage: allCollapsed ? "rectangle.expand.vertical" : "rectangle.compress.vertical")
+                }
+                .controlSize(.small)
+                .buttonStyle(.bordered)
+            }
+
+            VStack(spacing: 7) {
+                ForEach(allGoals) { g in
+                    let stats = store.checkInStats(for: g)
+                    let pct = Int((stats.progress * 100).rounded())
+                    Button {
+                        onSelect(g.id, g.completed)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Circle()
+                                .fill(g.completed ? Color.green : g.color)
+                                .frame(width: 10, height: 10)
+
+                            Text(g.title.isEmpty ? L("goal.untitled") : g.title)
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .strikethrough(g.completed)
+                                .lineLimit(1)
+                                .frame(minWidth: 120, maxWidth: 220, alignment: .leading)
+
+                            if let dim = store.dimension(for: g.dimensionID) {
+                                Text("\(dim.icon) \(dim.displayName)")
+                                    .font(.caption2.weight(.medium))
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(Capsule().fill(dim.color.opacity(0.14)))
+                                    .foregroundStyle(dim.color)
+                                    .lineLimit(1)
+                            }
+
+                            ProgressView(value: stats.progress)
+                                .tint(g.completed ? .green : g.color)
+
+                            Text(L("goal.checkInProgressTag", stats.checkedDays, stats.totalDays))
+                                .font(.caption.monospacedDigit().weight(.medium))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 108, alignment: .trailing)
+
+                            Text("\(pct)%")
+                                .font(.callout.bold().monospacedDigit())
+                                .foregroundStyle(g.completed ? .green : g.color)
+                                .frame(width: 44, alignment: .trailing)
+
+                            Image(systemName: "arrow.down.right")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill((g.completed ? Color.green : g.color).opacity(0.06))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .onDrag {
+                        NSItemProvider(object: "goal:\(g.id.uuidString)" as NSString)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor).opacity(0.65)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.18), lineWidth: 1))
+    }
+}
+
+enum GoalOverviewSort: String, CaseIterable, Identifiable {
+    case manual, deadline, progressDesc
+    var id: String { rawValue }
+    var title: String { L("goal.ov.sort.\(rawValue)") }
+}
+
+struct GoalsOverviewView: View {
+    @ObservedObject var store = PlannerStore.shared
+    let onSelectGoal: (UUID, Bool) -> Void
+    let onCreateGoalInDimension: (String) -> Void
+
+    @LocalState private var includeCompleted = true
+    @LocalState private var sortMode: GoalOverviewSort = .manual
+
+    var body: some View {
+        let allGoals = store.data.goals
+        let activeGoals = allGoals.filter { !$0.completed }
+        let doneGoalsCount = allGoals.count - activeGoals.count
+
+        let avgProgress: Double = {
+            let pool = activeGoals.isEmpty ? allGoals : activeGoals
+            guard !pool.isEmpty else { return 0 }
+            let sum = pool.reduce(0.0) { $0 + store.progress($1) }
+            return sum / Double(pool.count)
+        }()
+
+        let totalCheckInDays = allGoals.reduce(0) { $0 + store.checkInStats(for: $1).totalDays }
+        let doneCheckInDays = allGoals.reduce(0) { $0 + store.checkInStats(for: $1).checkedDays }
+        let totalMilestones = allGoals.reduce(0) { $0 + $1.milestones.count }
+        let doneMilestones = allGoals.reduce(0) { $0 + $1.milestones.filter(\.done).count }
+        let goalIDs = Set(allGoals.map(\.id))
+        let activeHabitsCount = store.data.recurringTasks.filter { $0.active && ($0.goalID.map(goalIDs.contains) ?? false) }.count
+
+        let displayedGoals: [Goal] = {
+            let base = includeCompleted ? allGoals : activeGoals
+            switch sortMode {
+            case .manual:
+                return base.sorted { a, b in
+                    if a.completed != b.completed { return !a.completed }
+                    return false
+                }
+            case .deadline:
+                return base.sorted { a, b in
+                    if a.completed != b.completed { return !a.completed }
+                    return a.effectiveEnd < b.effectiveEnd
+                }
+            case .progressDesc:
+                return base.sorted { a, b in
+                    if a.completed != b.completed { return !a.completed }
+                    return store.progress(a) > store.progress(b)
+                }
+            }
+        }()
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                // 人生看重维度均衡看板（含雷达图 + 自由增删改维度）
+                LifeDimensionsBoardCard(
+                    onSelectGoal: onSelectGoal,
+                    onCreateGoalInDimension: onCreateGoalInDimension
+                )
+
+                // 最上方直接列出所有具体长期规划及打卡天数进度
+                HStack(spacing: 12) {
+                    Text(L("goal.ov.listTitle", displayedGoals.count))
+                        .font(.headline)
+                    Spacer()
+                    Toggle(L("goal.ov.showCompleted"), isOn: $includeCompleted)
+                        .toggleStyle(.checkbox)
+                        .font(.callout)
+                    Picker(L("goal.ov.sortLabel"), selection: $sortMode) {
+                        ForEach(GoalOverviewSort.allCases) { s in
+                            Text(s.title).tag(s)
+                        }
+                    }
+                    .frame(width: 190)
+                    .controlSize(.small)
+                }
+
+                if displayedGoals.isEmpty {
+                    EmptyHint(text: L("goal.empty"), icon: "mountain.2")
+                } else {
+                    VStack(spacing: 10) {
+                        ForEach(displayedGoals) { g in
+                            GoalOverviewRow(goal: g) {
+                                onSelectGoal(g.id, g.completed)
+                            }
+                        }
+                    }
+                }
+
+                // 底部汇总统计卡（按打卡天数统计总体进度）
+                HStack(spacing: 12) {
+                    OverviewMetricCard(
+                        title: L("goal.ov.activeGoals"),
+                        value: "\(activeGoals.count)",
+                        subtitle: L("goal.ov.achievedSub", doneGoalsCount),
+                        icon: "mountain.2.fill",
+                        color: .orange
+                    )
+                    OverviewMetricCard(
+                        title: L("goal.ov.avgProgress"),
+                        value: "\(Int((avgProgress * 100).rounded()))%",
+                        subtitle: L("goal.ov.totalGoalsSub", allGoals.count),
+                        icon: "chart.pie.fill",
+                        color: .blue,
+                        progress: avgProgress
+                    )
+                    OverviewMetricCard(
+                        title: L("goal.ov.checkInDaysTitle"),
+                        value: "\(doneCheckInDays) / \(totalCheckInDays)",
+                        subtitle: L("goal.ov.habitsSub", activeHabitsCount),
+                        icon: "calendar.badge.checkmark",
+                        color: .green,
+                        progress: totalCheckInDays > 0 ? Double(doneCheckInDays) / Double(totalCheckInDays) : nil
+                    )
+                    OverviewMetricCard(
+                        title: L("goal.milestones"),
+                        value: "\(doneMilestones) / \(totalMilestones)",
+                        subtitle: L("goal.ov.milestonesSub"),
+                        icon: "flag.checkered",
+                        color: .purple,
+                        progress: totalMilestones > 0 ? Double(doneMilestones) / Double(totalMilestones) : nil
+                    )
                 }
             }
             .padding(24)
         }
+    }
+}
+
+private struct OverviewMetricCard: View {
+    let title: String
+    let value: String
+    let subtitle: String
+    let icon: String
+    let color: Color
+    var progress: Double? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label(title, systemImage: icon)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(color)
+                Spacer()
+            }
+            Text(value)
+                .font(.title2.bold())
+                .monospacedDigit()
+            if let progress {
+                ProgressView(value: min(1, max(0, progress)))
+                    .tint(color)
+            }
+            Text(subtitle)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(color.opacity(0.18), lineWidth: 1))
+    }
+}
+
+private struct GoalOverviewRow: View {
+    let goal: Goal
+    let onOpen: () -> Void
+    @ObservedObject var store = PlannerStore.shared
+    @LocalState private var hovering = false
+
+    var body: some View {
+        let stats = store.checkInStats(for: goal)
+        let p = stats.progress
+        let linked = store.tasks(for: goal.id)
+        let doneLinked = linked.filter(\.done).count
+        let recurrings = store.recurringTasks(for: goal.id).filter(\.active)
+        let doneMilestones = goal.milestones.filter(\.done).count
+        let nextMilestone = goal.milestones.first(where: { !$0.done })
+        let activity = store.activityCounts(for: goal.id)
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let startDay = cal.startOfDay(for: goal.effectiveStart)
+        let endDay = max(startDay, cal.startOfDay(for: goal.effectiveEnd))
+        let totalSpanDays = max(1, (cal.dateComponents([.day], from: startDay, to: endDay).day ?? 0) + 1)
+
+        Button(action: onOpen) {
+            VStack(alignment: .leading, spacing: 10) {
+                // 第一行：颜色圆点 + 标题 + 日期区间 + 状态/剩余天数胶囊 + 大号百分比
+                HStack(spacing: 10) {
+                    Circle().fill(goal.color).frame(width: 12, height: 12)
+
+                    Text(goal.title.isEmpty ? L("goal.untitled") : goal.title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .strikethrough(goal.completed)
+                        .lineLimit(1)
+
+                    if let dim = store.dimension(for: goal.dimensionID) {
+                        Text("\(dim.icon) \(dim.displayName)")
+                            .font(.caption2.weight(.medium))
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(Capsule().fill(dim.color.opacity(0.14)))
+                            .foregroundStyle(dim.color)
+                    }
+
+                    Text("\(Day.format(startDay, "yyyyMMMd")) → \(Day.format(endDay, "yyyyMMMd"))（\(totalSpanDays)\(L("goal.daysUnit"))）")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    if goal.completed {
+                        Text(L("goal.completed"))
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(Capsule().fill(Color.green.opacity(0.16)))
+                            .foregroundStyle(.green)
+                    } else if let target = goal.targetDate {
+                        let remain = cal.dateComponents([.day], from: today, to: cal.startOfDay(for: target)).day ?? 0
+                        Text(remain >= 0 ? L("goal.daysLeft", remain) : L("goal.overdueDays", -remain))
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(Capsule().fill((remain < 0 ? Color.red : goal.color).opacity(0.14)))
+                            .foregroundStyle(remain < 0 ? .red : goal.color)
+                    }
+
+                    Spacer()
+
+                    Text(L("goal.checkInProgressTag", stats.checkedDays, stats.totalDays))
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    Text("\(Int((p * 100).rounded()))%")
+                        .font(.title3.bold().monospacedDigit())
+                        .foregroundStyle(goal.completed ? .green : goal.color)
+
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+
+                // 第二行：总体进度条
+                ProgressView(value: p)
+                    .tint(goal.completed ? .green : goal.color)
+
+                // 第三行：细分指标 + 下一里程碑 + 近 14 天活跃缩略条
+                HStack(spacing: 14) {
+                    Label("\(L("goal.milestones")) \(doneMilestones)/\(goal.milestones.count)", systemImage: "flag")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    if let nxt = nextMilestone, !nxt.title.isEmpty {
+                        Text(L("goal.ov.nextMilestone", nxt.title))
+                            .font(.caption)
+                            .foregroundStyle(goal.color)
+                            .lineLimit(1)
+                    }
+
+                    Label("\(L("rec.short")) \(recurrings.count)", systemImage: "repeat")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Label(L("goal.linkedTasks", doneLinked, linked.count), systemImage: "checkmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    // 近 14 天推进缩略点阵（一眼看出近期是否有在持续推进）
+                    HStack(spacing: 3) {
+                        Text(L("goal.ov.recent14"))
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                        ForEach(0..<14, id: \.self) { offset in
+                            let d = cal.date(byAdding: .day, value: -(13 - offset), to: today) ?? today
+                            let c = activity[Day.key(d)] ?? 0
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(c > 0 ? goal.color.opacity(c >= 2 ? 1.0 : 0.6) : Color.secondary.opacity(0.16))
+                                .frame(width: 8, height: 8)
+                                .help("\(Day.format(d, "MMMd")): \(c)")
+                        }
+                    }
+                }
+
+                if !goal.why.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(goal.why)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(goal.color.opacity(hovering ? 0.11 : 0.055))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(goal.color.opacity(hovering ? 0.45 : 0.22), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -96,13 +577,28 @@ struct GoalCard: View {
 
     var body: some View {
         if let g = store.goal(goalID) {
-            let p = store.progress(g)
+            let stats = store.checkInStats(for: g)
+            let p = stats.progress
             let linked = store.tasks(for: g.id)
             let recurrings = store.recurringTasks(for: g.id)
             let activity = store.activityCounts(for: g.id)
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            store.modifyGoal(g.id) { $0.collapsed.toggle() }
+                        }
+                    } label: {
+                        Image(systemName: g.collapsed ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(Color.secondary.opacity(0.12)))
+                    }
+                    .buttonStyle(.plain)
+                    .help(g.collapsed ? L("goal.expandCard") : L("goal.collapseCard"))
+
                     Menu {
                         ForEach(Goal.palette.indices, id: \.self) { i in
                             Button { store.modifyGoal(g.id) { $0.colorIndex = i } } label: {
@@ -118,20 +614,47 @@ struct GoalCard: View {
                         .textFieldStyle(.plain)
                         .font(.title3.weight(.semibold))
 
+                    GoalDimensionPickerPill(goalID: g.id, currentDimensionID: g.dimensionID)
+
                     Spacer()
+
+                    if g.collapsed {
+                        HStack(spacing: 6) {
+                            Text(L("goal.checkInProgressTag", stats.checkedDays, stats.totalDays))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            Text("\(Int((p * 100).rounded()))%")
+                                .font(.caption.bold().monospacedDigit())
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Capsule().fill(g.color.opacity(0.15)))
+                                .foregroundStyle(g.color)
+                        }
+                    }
 
                     // 起止日期
                     HStack(spacing: 4) {
                         DatePicker("", selection: Binding(
                             get: { g.effectiveStart },
-                            set: { v in store.modifyGoal(g.id) { $0.startDate = v } }
+                            set: { v in
+                                store.modifyGoal(g.id) { goal in
+                                    goal.startDate = v
+                                    if let t = goal.targetDate, Calendar.current.startOfDay(for: v) > Calendar.current.startOfDay(for: t) {
+                                        goal.targetDate = v
+                                    }
+                                }
+                            }
                         ), displayedComponents: .date)
                         .labelsHidden().datePickerStyle(.field).fixedSize()
                         Text("→").foregroundStyle(.secondary)
                         if let target = g.targetDate {
                             DatePicker("", selection: Binding(
                                 get: { target },
-                                set: { v in store.modifyGoal(g.id) { $0.targetDate = v } }
+                                set: { v in
+                                    store.modifyGoal(g.id) { goal in
+                                        let s = Calendar.current.startOfDay(for: goal.effectiveStart)
+                                        goal.targetDate = Calendar.current.startOfDay(for: v) < s ? s : v
+                                    }
+                                }
                             ), displayedComponents: .date)
                             .labelsHidden().datePickerStyle(.field).fixedSize()
                             Button { store.modifyGoal(g.id) { $0.targetDate = nil } } label: {
@@ -140,7 +663,7 @@ struct GoalCard: View {
                             .buttonStyle(.plain)
                         } else {
                             Button { store.modifyGoal(g.id) {
-                                $0.targetDate = Calendar.current.date(byAdding: .month, value: 3, to: g.effectiveStart)
+                                $0.targetDate = Calendar.current.date(byAdding: .day, value: 29, to: Calendar.current.startOfDay(for: g.effectiveStart))
                             } } label: { Label(L("goal.setDeadline"), systemImage: "calendar") }
                                 .controlSize(.small)
                         }
@@ -156,6 +679,11 @@ struct GoalCard: View {
                     .tint(.purple)
 
                     Menu {
+                        Button(g.collapsed ? L("goal.expandCard") : L("goal.collapseCard")) {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                store.modifyGoal(g.id) { $0.collapsed.toggle() }
+                            }
+                        }
                         Button(L("goal.aiBreakdown")) {
                             AIAssistantBridge.shared.openForGoal(g)
                         }
@@ -170,6 +698,7 @@ struct GoalCard: View {
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 }
 
+                if !g.collapsed {
                 TextField(L("goal.why"), text: store.goalBinding(g.id, \.why, default: ""), axis: .vertical)
                     .textFieldStyle(.plain)
                     .foregroundStyle(.secondary)
@@ -177,7 +706,10 @@ struct GoalCard: View {
 
                 HStack(spacing: 10) {
                     ProgressView(value: p).tint(g.color)
-                    Text("\(Int(p * 100))%").font(.caption.bold()).monospacedDigit().frame(width: 40, alignment: .trailing)
+                    Text(L("goal.checkInProgressTag", stats.checkedDays, stats.totalDays))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text("\(Int((p * 100).rounded()))%").font(.caption.bold()).monospacedDigit().frame(width: 40, alignment: .trailing)
                     if let target = g.targetDate, !g.completed {
                         let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()),
                                                                    to: Calendar.current.startOfDay(for: target)).day ?? 0
@@ -187,8 +719,15 @@ struct GoalCard: View {
                     }
                 }
 
-                // 打卡热力图（近 12 周）
-                GoalHeatmapView(counts: activity, color: g.color)
+                // 打卡热力图（方块数严格等于目标设置的天数）
+                GoalHeatmapView(goal: g, counts: activity) { newDays in
+                    let clamped = min(1095, max(1, newDays))
+                    store.modifyGoal(g.id) { goal in
+                        let start = Calendar.current.startOfDay(for: goal.effectiveStart)
+                        goal.startDate = start
+                        goal.targetDate = Calendar.current.date(byAdding: .day, value: clamped - 1, to: start)
+                    }
+                }
 
                 // 里程碑（支持选日期，自动同步到时间轴和月历）
                 VStack(alignment: .leading, spacing: 4) {
@@ -349,8 +888,10 @@ struct GoalCard: View {
                         store.addTask(text, day: nil, goalID: g.id)
                     }
                 }
+                }
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, g.collapsed ? 11 : 16)
             .background(RoundedRectangle(cornerRadius: 14).fill(g.color.opacity(0.06)))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(g.color.opacity(0.25)))
             .opacity(g.completed ? 0.7 : 1)
@@ -627,55 +1168,173 @@ struct RecurringManagerPopover: View {
     }
 }
 
-/// GitHub 风格打卡热力图（近 12 周，每列 7 天）
+/// 目标专属打卡热力图：方块数严格等于该目标设置的天数（从起始日到截止日每天 1 格，支持直接输入或快选天数）
 struct GoalHeatmapView: View {
+    let goal: Goal
     let counts: [String: Int]
-    let color: Color
-    private let weeks = 12
+    let onSetDays: (Int) -> Void
+
+    @LocalState private var daysText = ""
+    private let dayPresets = [7, 14, 21, 30, 60, 90, 180, 365]
+    private static let maxRenderDays = 1095   // 最多直接渲染 3 年（1095 格）
+
+    private var startDay: Date {
+        Calendar.current.startOfDay(for: goal.effectiveStart)
+    }
+
+    private var totalDays: Int {
+        let cal = Calendar.current
+        let end = max(startDay, cal.startOfDay(for: goal.effectiveEnd))
+        let diff = cal.dateComponents([.day], from: startDay, to: end).day ?? 0
+        return max(1, diff + 1)
+    }
 
     var body: some View {
-        let cal = Day.mondayCalendar
+        let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
-        let thisWeekStart = cal.dateInterval(of: .weekOfYear, for: today)?.start ?? today
-        let start = cal.date(byAdding: .weekOfYear, value: -(weeks - 1), to: thisWeekStart) ?? today
+        let days = totalDays
+        let renderCount = min(Self.maxRenderDays, days)
         let totalDone = counts.values.reduce(0, +)
+        let checkedDays = (0..<renderCount).reduce(0) { acc, idx in
+            guard let d = cal.date(byAdding: .day, value: idx, to: startDay) else { return acc }
+            return acc + ((counts[Day.key(d)] ?? 0) > 0 ? 1 : 0)
+        }
 
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(L("goal.heatmap")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer()
-                Text(L("goal.heatmapCount", totalDone)).font(.caption2).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 3) {
-                ForEach(0..<weeks, id: \.self) { w in
-                    VStack(spacing: 3) {
-                        ForEach(0..<7, id: \.self) { d in
-                            let date = cal.date(byAdding: .day, value: w * 7 + d, to: start) ?? today
-                            let isFuture = date > today
-                            let k = Day.key(date)
-                            let n = counts[k] ?? 0
-                            RoundedRectangle(cornerRadius: 2.5)
-                                .fill(cellColor(count: n, isFuture: isFuture))
-                                .frame(width: 12, height: 12)
-                                .help(isFuture ? "" : "\(Day.format(date, "MMMd")): \(n)")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(L("goal.heatmapCustom")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+
+                // 直接输入或点选目标天数（自动同步截止日期与方块数）
+                HStack(spacing: 3) {
+                    TextField("", text: $daysText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.caption.monospacedDigit())
+                        .multilineTextAlignment(.center)
+                        .frame(width: 48)
+                        .onSubmit { commitDaysText() }
+                        .onChange(of: daysText) { _, txt in
+                            let digits = txt.filter(\.isNumber)
+                            if digits != txt { daysText = digits }
                         }
+                    Text(L("goal.daysUnit")).font(.caption).foregroundStyle(.secondary)
+
+                    Menu {
+                        ForEach(dayPresets, id: \.self) { preset in
+                            Button(L("goal.presetDays", preset)) {
+                                daysText = "\(preset)"
+                                onSetDays(preset)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.down.circle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
                 }
-                Spacer(minLength: 0)
+                .onAppear { daysText = "\(days)" }
+                .onChange(of: days) { _, newVal in
+                    if Int(daysText) != newVal { daysText = "\(newVal)" }
+                }
+
+                if Int(daysText) != nil && Int(daysText) != days {
+                    Button(L("common.save")) { commitDaysText() }
+                        .controlSize(.mini)
+                        .buttonStyle(.borderedProminent)
+                }
+
+                Spacer()
+
+                Text(L("goal.heatmapProgress", checkedDays, days, totalDone))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 13, maximum: 15), spacing: 4)],
+                      alignment: .leading,
+                      spacing: 4) {
+                ForEach(0..<renderCount, id: \.self) { idx in
+                    let date = cal.date(byAdding: .day, value: idx, to: startDay) ?? startDay
+                    let k = Day.key(date)
+                    let n = counts[k] ?? 0
+                    GoalHeatmapCell(
+                        dayIndex: idx + 1,
+                        totalDays: days,
+                        date: date,
+                        count: n,
+                        isToday: date == today,
+                        isFuture: date > today,
+                        color: goal.color
+                    )
+                }
+            }
+
+            if days > Self.maxRenderDays {
+                Text(L("goal.heatmapTruncated", Self.maxRenderDays, days))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
     }
 
-    private func cellColor(count: Int, isFuture: Bool) -> Color {
-        if isFuture { return Color.secondary.opacity(0.04) }
-        switch count {
-        case 0: return Color.secondary.opacity(0.13)
-        case 1: return color.opacity(0.4)
-        case 2: return color.opacity(0.7)
-        default: return color
+    private func commitDaysText() {
+        if let v = Int(daysText), v >= 1 {
+            let clamped = min(Self.maxRenderDays, max(1, v))
+            daysText = "\(clamped)"
+            onSetDays(clamped)
+        } else {
+            daysText = "\(totalDays)"
         }
+    }
+}
+
+private struct GoalHeatmapCell: View {
+    let dayIndex: Int
+    let totalDays: Int
+    let date: Date
+    let count: Int
+    let isToday: Bool
+    let isFuture: Bool
+    let color: Color
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(fillColor)
+            .frame(width: 13, height: 13)
+            .overlay(
+                RoundedRectangle(cornerRadius: 3)
+                    .stroke(borderColor, lineWidth: isToday ? 1.6 : 0.75)
+            )
+            .help(tooltip)
+    }
+
+    private var fillColor: Color {
+        if count > 0 {
+            switch count {
+            case 1: return color.opacity(0.45)
+            case 2: return color.opacity(0.72)
+            default: return color
+            }
+        }
+        if isFuture {
+            return Color.secondary.opacity(0.06)
+        }
+        return Color.secondary.opacity(0.16)
+    }
+
+    private var borderColor: Color {
+        if isToday { return color }
+        if count > 0 { return color.opacity(0.35) }
+        return Color.secondary.opacity(isFuture ? 0.18 : 0.12)
+    }
+
+    private var tooltip: String {
+        let dateStr = Day.format(date, "MMMd")
+        return L("goal.heatmapCellTip", dayIndex, totalDays, dateStr, count)
     }
 }
 

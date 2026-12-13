@@ -3,24 +3,26 @@ import AppKit
 import Charts
 
 enum PanelTab: String, CaseIterable, Identifiable {
-    case today, week, goals, aiAssistant, memo, history, pet, screenTime, settings
+    case today, week, ddl, goals, aiAssistant, memo, history, pet, vfx, screenTime, settings
     var id: String { rawValue }
     var title: String { L("tab.\(rawValue)") }
     var icon: String {
         switch self {
         case .today: return "sun.max"
         case .week: return "calendar"
+        case .ddl: return "timer"
         case .goals: return "mountain.2"
         case .aiAssistant: return "sparkles"
         case .memo: return "note.text"
         case .history: return "archivebox"
         case .pet: return "pawprint.fill"
+        case .vfx: return "wand.and.stars"
         case .screenTime: return "hourglass"
         case .settings: return "gearshape"
         }
     }
-    static let planTabs: [PanelTab] = [.today, .week, .goals, .aiAssistant, .memo, .history]
-    static let petTabs: [PanelTab] = [.pet, .screenTime, .settings]
+    static let planTabs: [PanelTab] = [.today, .week, .ddl, .goals, .aiAssistant, .memo, .history]
+    static let petTabs: [PanelTab] = [.pet, .vfx, .screenTime, .settings]
 }
 
 final class PanelState: ObservableObject {
@@ -48,11 +50,13 @@ struct MainPanelView: View {
                 switch state.tab ?? .today {
                 case .today: TodayView()
                 case .week: WeekView()
+                case .ddl: ProjectDDLView()
                 case .goals: GoalsView()
                 case .aiAssistant: AIAssistantView()
                 case .memo: MemoView()
                 case .history: HistoryView()
                 case .pet: PetCreatorView()
+                case .vfx: PetVFXWorkshopView()
                 case .screenTime: ScreenTimeView()
                 case .settings: SettingsView()
                 }

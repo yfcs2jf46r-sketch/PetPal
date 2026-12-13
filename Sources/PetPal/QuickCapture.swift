@@ -52,7 +52,7 @@ final class QuickCapturePanel: NSPanel {
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 540, height: 210),
-                   styleMask: [.titled, .fullSizeContentView],
+                   styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
@@ -63,14 +63,17 @@ final class QuickCapturePanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         isFloatingPanel = true
-        level = .statusBar
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        // 使用 .floating (layer 3)，既高于普通应用窗口 (layer 0)，又低于系统中文输入法 (layer 20/24) 和搜狗输入法 (layer 101)，确保打字候选词框正常浮在最上方
+        level = .floating
+        becomesKeyOnlyIfNeeded = false
+        hidesOnDeactivate = false
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         isMovableByWindowBackground = true
         isReleasedWhenClosed = false
     }
 
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    override var canBecomeMain: Bool { false }
 
     override func cancelOperation(_ sender: Any?) {
         onCancel?()
@@ -158,6 +161,8 @@ final class QuickCaptureController: ObservableObject {
             p.setFrameOrigin(NSPoint(x: x, y: y))
         }
 
+        p.orderFrontRegardless()
+        NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps])
         NSApp.activate(ignoringOtherApps: true)
         p.makeKeyAndOrderFront(nil)
         focusTrigger += 1
