@@ -1,0 +1,20 @@
+{
+  "name": "petpal-mobile",
+  "version": "0.2.0",
+  "description": "PetPal Native Mobile Wrapper (Android APK & iOS Xcode App via Capacitor)",
+  "scripts": {
+    "init:android": "npx cap add android && npx cap sync android",
+    "init:ios": "npx cap add ios && npx cap sync ios",
+    "sync": "npx cap sync",
+    "open:android": "npx cap open android",
+    "open:ios": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/ios": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

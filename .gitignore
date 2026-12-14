@@ -8,6 +8,11 @@ Package.resolved
 windows/node_modules/
 windows/dist/
 
+# Mobile Capacitor build artifacts
+mobile/node_modules/
+mobile/android/
+mobile/ios/
+
 # Xcode / editors
 *.xcodeproj/
 *.xcworkspace/

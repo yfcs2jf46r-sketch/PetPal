@@ -65,6 +65,14 @@ A native macOS desktop pet & all-in-one personal planner built purely with Swift
    - 也可双击文件夹内的 **`Create-Desktop-Shortcut.bat`**，一键在 Windows 桌面生成带猫爪图标的快捷方式并启动。
 2. 首次运行若弹出 Windows SmartScreen 蓝色提示框，点击 **「更多信息 (More info)」→「仍要运行 (Run anyway)」** 即可；启动后右下角系统托盘会出现猫爪图标，桌面上即刻出现你的小宠物。
 
+### 📱 iPhone (iOS) & 🤖 Android 手机版（免签直装独立全屏 App + 原生工程）
+包含与电脑端完全一致的 **全部 11 大功能板块**，并专为手机触屏打造了**可自由拖拽的屏幕悬浮萌宠、60 帧轮廓流火/琉璃赛博木鱼触控连点敲击垫、手指触屏精细抠图工坊与 `⚡` 一键随手记**：
+1. **3 秒免签直装（iPhone 与安卓通用 · 推荐）**：
+   用手机浏览器直接访问 👉 **[https://yfcs2jf46r-sketch.github.io/PetPal/](https://yfcs2jf46r-sketch.github.io/PetPal/)**
+   - **🍎 iPhone / iPad**：用系统 **Safari** 打开上方链接 → 点击底部 **「分享」按钮** → 选择 **「添加到主屏幕」**，即可在手机桌面生成独立猫爪图标，全屏无浏览器栏且支持断网离线使用！
+   - **🤖 Android 安卓手机**：用 Chrome / Edge / 系统浏览器打开上方链接 → 点击顶部安装条或右上角菜单 **「安装应用 / 添加到主屏幕」** 即可。
+2. **编译原生 Android `.apk` / iOS Xcode `.ipa`**：项目 `mobile/` 目录已内置 Capacitor 6 跨端原生配置（`npm install && npm run init:android` / `npm run init:ios`）与云端 APK 自动打包配置 `mobile/github-action-android-apk.yml`。
+
 ---
 
 ## 🛠 开发者从源码构建 Build from Source

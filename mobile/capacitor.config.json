@@ -1,0 +1,9 @@
+{
+  "appId": "com.xuclaire.petpal",
+  "appName": "PetPal",
+  "webDir": "../docs",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "PetPal · 桌面萌宠与个人计划助手",
+  "short_name": "PetPal",
+  "description": "随身萌宠与全维度个人计划助手（今日24h时间轴、项目DDL秒级倒计时、长期目标打卡与打字特效工坊）",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#13151c",
+  "theme_color": "#FF8A2B",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
