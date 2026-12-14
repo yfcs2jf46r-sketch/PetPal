@@ -1,53 +1,465 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#FF8A2B" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="PetPal" />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PetPal 官方网站 · 住在桌面上的萌宠与全维度个人计划助手</title>
+  <meta name="description" content="PetPal 是一款覆盖 macOS、Windows、iPhone 与 Android 的桌面陪伴萌宠与全维度个人效率管家：内置 7 款打字手速实时联动特效、24h 时间轴、项目 DDL 秒级倒计时、八维人生平衡看板与精细化抠图工坊。" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
-  <title>PetPal · 萌宠与个人计划</title>
-  <link rel="stylesheet" href="./mobile.css" />
-</head>
-<body>
-  <div id="install-banner" class="install-banner hidden"></div>
-
-  <main id="mobile-main" class="mobile-main"></main>
-
-  <!-- Floating Touch-Draggable Pet Companion + Live 60fps Dual-Layer VFX -->
-  <div id="pet-float" class="pet-float">
-    <div id="pet-top-slot" class="pet-top-slot"></div>
-    <div id="pet-touch-body" class="pet-touch-body">
-      <canvas id="mpet-vfx-back" class="mpet-vfx-cv"></canvas>
-      <div id="mpet-avatar-wrap" class="mpet-avatar-wrap"></div>
-      <canvas id="mpet-vfx-front" class="mpet-vfx-cv front"></canvas>
-      <button id="mpet-menu-dot" class="mpet-menu-dot" aria-label="Pet Menu">🪄</button>
-    </div>
-  </div>
-
-  <!-- Floating Quick Capture Button -->
-  <button id="fab-qc" class="fab-qc" aria-label="Quick Capture">⚡</button>
-
-  <!-- Bottom Tab Navigation -->
-  <nav id="bottom-nav" class="bottom-nav"></nav>
-
-  <!-- Bottom Modal Sheet (Quick Capture / Pet VFX Switcher / Install Guide) -->
-  <div id="sheet-backdrop" class="sheet-backdrop hidden">
-    <div id="sheet-panel" class="sheet-panel"></div>
-  </div>
-
-  <script src="./mobile-bridge.js"></script>
-  <script type="module" src="./mobile-app.js"></script>
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <script>
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-      });
+    // 若用户从已安装到主屏幕的独立 App 图标或原生容器启动，自动直达应用工作台
+    if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+      location.replace("./app.html");
     }
   </script>
+  <link rel="stylesheet" href="./website.css" />
+</head>
+<body>
+  <div class="aurora-bg">
+    <div class="aurora-blob aurora-1"></div>
+    <div class="aurora-blob aurora-2"></div>
+    <div class="aurora-blob aurora-3"></div>
+  </div>
+
+  <!-- 顶部悬浮毛玻璃导航栏 -->
+  <header class="site-nav">
+    <a href="#" class="nav-brand">
+      <img src="./icons/icon-192.png" alt="PetPal Logo" />
+      <span>PetPal</span>
+      <span class="ver-badge">v0.2.0</span>
+    </a>
+
+    <nav class="nav-links">
+      <a href="#vfx-demo" data-zh="特效体验" data-en="Live VFX">特效体验</a>
+      <a href="#features" data-zh="核心功能" data-en="Features">核心功能</a>
+      <a href="#download" data-zh="四端下载" data-en="Download">四端下载</a>
+      <a href="#guide" data-zh="安装指南" data-en="Install Guide">安装指南</a>
+      <a href="https://github.com/yfcs2jf46r-sketch/PetPal" target="_blank" rel="noopener">GitHub ↗</a>
+    </nav>
+
+    <div class="nav-actions">
+      <button id="lang-btn" class="icon-pill" title="Switch Language">EN</button>
+      <button id="theme-btn" class="icon-pill" title="Toggle Light/Dark">☀️</button>
+      <a href="#download" class="cta-btn cta-btn-sm" data-zh="免费下载" data-en="Download">免费下载</a>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- HERO 首屏：左侧价值主张 + 右侧 60fps 真·实时可试玩桌宠特效沙盒 -->
+    <section id="vfx-demo" class="hero">
+      <div>
+        <div class="hero-tag">
+          <span>🐾</span>
+          <span data-zh="v0.2.0 全平台发布 · macOS · Windows · iPhone · Android" data-en="v0.2.0 Now Live · macOS · Windows · iPhone · Android">v0.2.0 全平台发布 · macOS · Windows · iPhone · Android</span>
+        </div>
+
+        <h1 class="hero-title">
+          <span data-zh="住在桌面上的温暖小萌宠，" data-en="A cozy pet on your desktop, ">住在桌面上的温暖小萌宠，</span><br />
+          <span class="grad-text" data-zh="也是懂你节奏的效率管家。" data-en="an all-in-one planner in flow.">也是懂你节奏的效率管家。</span>
+        </h1>
+
+        <p class="hero-desc"
+           data-zh="敲字越快火焰围绕宠物轮廓熊熊燃烧，或是同步挥槌敲响琉璃赛博木鱼；集今日 24h 时间轴、项目 DDL 秒级倒计时、八维人生平衡看板、精细化抠图工坊与 AI 目标教练于一体，100% 数据本地存储。"
+           data-en="Type faster to ignite contour-hugging flames or strike a glazed cyber wooden fish. Combines a 24h timeline, live DDL countdowns, 8-axis life balance radar, precision cutout studio, and AI goal coach — 100% local & private.">
+          敲字越快火焰围绕宠物轮廓熊熊燃烧，或是同步挥槌敲响琉璃赛博木鱼；集今日 24h 时间轴、项目 DDL 秒级倒计时、八维人生平衡看板、精细化抠图工坊与 AI 目标教练于一体，100% 数据本地存储。
+        </p>
+
+        <div class="hero-ctas">
+          <a id="primary-dl-btn" href="#download" class="cta-btn">
+            <span id="primary-dl-icon">🍎</span>
+            <span id="primary-dl-text">下载 macOS 桌面版 (v0.2.0)</span>
+          </a>
+          <a href="./app.html" class="cta-secondary">
+            <span>📱</span>
+            <span data-zh="在线开启 Web / 手机版" data-en="Launch Web / Mobile App">在线开启 Web / 手机版</span>
+          </a>
+        </div>
+
+        <div class="os-chips">
+          <a href="#download" class="os-chip" id="chip-mac">🍎 macOS 14+</a>
+          <a href="#download" class="os-chip" id="chip-win">🪟 Windows 10 / 11</a>
+          <a href="#download" class="os-chip" id="chip-ios">📱 iPhone / iPad</a>
+          <a href="#download" class="os-chip" id="chip-and">🤖 Android</a>
+        </div>
+
+        <div class="trust-row">
+          <div>
+            <div class="trust-num">60 FPS</div>
+            <div class="trust-lbl" data-zh="轮廓流火与琉璃特效" data-en="Contour VFX Engine">轮廓流火与琉璃特效</div>
+          </div>
+          <div>
+            <div class="trust-num">11 大</div>
+            <div class="trust-lbl" data-zh="全维度计划与工坊" data-en="Integrated Modules">全维度计划与工坊</div>
+          </div>
+          <div>
+            <div class="trust-num">24 款</div>
+            <div class="trust-lbl" data-zh="AI 萌宠生图画风" data-en="AI Pet Art Styles">AI 萌宠生图画风</div>
+          </div>
+          <div>
+            <div class="trust-num">100%</div>
+            <div class="trust-lbl" data-zh="本地存储 · 零追踪" data-en="Local & Private">本地存储 · 零追踪</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧：真·可交互 60 帧桌面宠物特效舞台 -->
+      <div class="hero-stage-card">
+        <div class="stage-winbar">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="win-dots">
+              <span style="background:#ff5f57;"></span>
+              <span style="background:#febc2e;"></span>
+              <span style="background:#28c840;"></span>
+            </div>
+            <div class="avatar-picks" id="hero-avatars">
+              <button class="av-btn active" data-em="🐱">🐱</button>
+              <button class="av-btn" data-em="🐶">🐶</button>
+              <button class="av-btn" data-em="🦊">🦊</button>
+              <button class="av-btn" data-em="🐼">🐼</button>
+              <button class="av-btn" data-em="🐲">🐲</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="hero-sound-btn" class="av-btn" title="木鱼敲击音效开关">🔇</button>
+            <span id="hero-kpm" class="kpm-readout">0 KPM · 试打体验台</span>
+          </div>
+        </div>
+
+        <div class="stage-viewport" id="hero-viewport">
+          <div class="demo-ddl-pill">
+            <span style="color:#ff8a2b;">📌</span>
+            <span data-zh="产品 v1.0 上线冲刺" data-en="Product v1.0 Launch">产品 v1.0 上线冲刺</span>
+            <span id="hero-ddl-clock" style="color:#ff8a2b;background:rgba(255,138,43,0.16);padding:1px 7px;border-radius:99px;font-variant-numeric:tabular-nums;">02d 14:28:19</span>
+          </div>
+
+          <div id="hero-bubble" class="demo-bubble" data-zh="点我摸头，或在下方敲键盘看特效燃起来 ✨" data-en="Click to pet me, or type below to ignite live VFX ✨">
+            点我摸头，或在下方敲键盘看特效燃起来 ✨
+          </div>
+
+          <div id="hero-pet-box" class="stage-pet-box">
+            <canvas id="hero-cv-back" class="stage-cv" width="270" height="270"></canvas>
+            <div id="hero-pet-emoji" class="stage-pet-emoji">🐱</div>
+            <canvas id="hero-cv-front" class="stage-cv front" width="270" height="270"></canvas>
+          </div>
+        </div>
+
+        <div class="vfx-switcher-bar" id="hero-vfx-tabs">
+          <button class="vfx-pill active" data-vfx="fire">🔥 <span data-zh="烈焰燃魂" data-en="Blazing Fire">烈焰燃魂</span></button>
+          <button class="vfx-pill" data-vfx="woodenFish">🪵 <span data-zh="赛博木鱼" data-en="Wooden Fish">赛博木鱼</span></button>
+          <button class="vfx-pill" data-vfx="lightning">⚡ <span data-zh="雷电过载" data-en="Thunder">雷电过载</span></button>
+          <button class="vfx-pill" data-vfx="sakura">🌸 <span data-zh="樱花星尘" data-en="Sakura">樱花星尘</span></button>
+          <button class="vfx-pill" data-vfx="confetti">🎊 <span data-zh="庆典礼花" data-en="Confetti">庆典礼花</span></button>
+        </div>
+
+        <div class="stage-sandbox-row">
+          <input id="hero-type-input" class="stage-input"
+                 placeholder="直接在这里打字，体验星星之火围绕萌宠熊熊燃烧…"
+                 data-ph-zh="直接在这里打字，体验星星之火围绕萌宠熊熊燃烧…"
+                 data-ph-en="Type right here to see sparks climb into roaring contour flames…" />
+          <button id="hero-burst-btn" class="stage-burst-btn" data-zh="🔥 模拟暴走手速" data-en="🔥 Overdrive">🔥 模拟暴走手速</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 核心功能全景 BENTO GRID -->
+    <section id="features" class="sec">
+      <div class="sec-head">
+        <div class="sec-eyebrow" data-zh="ALL-IN-ONE COMPANION & PLANNER" data-en="ALL-IN-ONE COMPANION & PLANNER">ALL-IN-ONE COMPANION & PLANNER</div>
+        <h2 class="sec-title" data-zh="既有陪伴的温度，又有掌控全局的秩序感" data-en="Playful companionship meets serious personal planning">既有陪伴的温度，又有掌控全局的秩序感</h2>
+        <p class="sec-sub" data-zh="从每一秒流逝的项目 DDL，到跨越百天的人生八维成长，你的桌面萌宠始终陪在身旁。" data-en="From second-by-second project DDLs to 100-day life balance goals, your pet stays right beside you.">从每一秒流逝的项目 DDL，到跨越百天的人生八维成长，你的桌面萌宠始终陪在身旁。</p>
+      </div>
+
+      <div class="bento-grid">
+        <!-- Bento 1: 特效工坊 -->
+        <div class="bento-card span-7">
+          <div>
+            <div class="bento-icon">🪄</div>
+            <h3 class="bento-h3" data-zh="桌宠特效工坊：7 款打字速度实时联动特效" data-en="Pet VFX Workshop: 7 Typing-Speed Reactive Effects">桌宠特效工坊：7 款打字速度实时联动特效</h3>
+            <p class="bento-p" data-zh="自动提取宠物透明抠图真实轮廓：慢打时星星之火翩翩飞舞，手速飙升时三层流火沿图片边缘向上蔓延熊熊燃烧；切换赛博木鱼即刻呈现原木实木托座、五色琉璃光轮与魏碑古刹鎏金「功德 +1」。支持桌面右键宠物一键秒切。" data-en="Extracts your custom pet cutout's true silhouette edge so flames climb naturally around it as KPM rises, or switch to the glazed Cyber Wooden Fish with antique gilded calligraphy. Switch anytime from the desktop right-click menu.">
+              自动提取宠物透明抠图真实轮廓：慢打时星星之火翩翩飞舞，手速飙升时三层流火沿图片边缘向上蔓延熊熊燃烧；切换赛博木鱼即刻呈现原木实木托座、五色琉璃光轮与魏碑古刹鎏金「功德 +1」。支持桌面右键宠物一键秒切。
+            </p>
+          </div>
+          <div class="mini-ui-box">
+            <div class="tag-cloud" style="margin-bottom:10px;">
+              <span class="tag-chip">🔥 烈焰燃魂</span>
+              <span class="tag-chip">🪵 赛博木鱼</span>
+              <span class="tag-chip">⚡ 雷电过载</span>
+              <span class="tag-chip">💦 疯狂搬砖</span>
+              <span class="tag-chip">🎹 律动音符</span>
+              <span class="tag-chip">🌸 樱花星尘</span>
+              <span class="tag-chip">🫧 魔法炼丹</span>
+              <span class="tag-chip">🍄 发呆长蘑菇</span>
+              <span class="tag-chip">🕯️ 深夜萤火虫夜灯</span>
+            </div>
+            <div style="font-size:12px;color:#10b981;font-weight:700;" data-zh="🛡️ 100% 隐私安全：仅统计按键节奏时间间隔（KPM），绝不读取或记录任何输入文字；停止打字帧率自动归零。" data-en="🛡️ 100% Privacy-Safe: Only measures keystroke timestamps (KPM), never reads key characters; 0% CPU when idle.">
+              🛡️ 100% 隐私安全：仅统计按键节奏时间间隔（KPM），绝不读取或记录任何输入文字；停止打字帧率自动归零。
+            </div>
+          </div>
+        </div>
+
+        <!-- Bento 2: 项目 DDL 倒计时中心 -->
+        <div class="bento-card span-5">
+          <div>
+            <div class="bento-icon">⏳</div>
+            <h3 class="bento-h3" data-zh="项目 DDL 秒级倒计时中心" data-en="Project DDL Live Countdown Center">项目 DDL 秒级倒计时中心</h3>
+            <p class="bento-p" data-zh="按紧急度自动分组，支持将关键 DDL 📌 钉在桌宠头顶实时跳动；大项目拆解为子步骤后可一键派发至今日或本周计划，任意一处勾选双向自动同步。" data-en="Auto-grouped by urgency with 1-second digital countdowns. Pin your critical DDL above your pet and dispatch subtasks to Today or This Week with 2-way sync.">
+              按紧急度自动分组，支持将关键 DDL 📌 钉在桌宠头顶实时跳动；大项目拆解为子步骤后可一键派发至今日或本周计划，任意一处勾选双向自动同步。
+            </p>
+          </div>
+          <div class="mini-ui-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <strong style="font-size:13.5px;">🚀 毕业设计终稿交付</strong>
+              <span id="bento-ddl-timer" style="font-size:12px;font-weight:800;color:#ef4444;background:rgba(239,68,68,0.14);padding:2px 9px;border-radius:99px;font-variant-numeric:tabular-nums;">01d 08:42:15</span>
+            </div>
+            <div style="font-size:12.5px;display:flex;flex-direction:column;gap:5px;">
+              <label style="display:flex;justify-content:space-between;cursor:pointer;"><span><input type="checkbox" checked /> 完成核心实验数据图表</span><span style="color:var(--accent);font-size:11px;">✅ 已同步今日</span></label>
+              <label style="display:flex;justify-content:space-between;cursor:pointer;"><span><input type="checkbox" /> 撰写结论与答辩 PPT</span><span style="color:var(--muted);font-size:11px;">↗ 派发本周</span></label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bento 3: 今日 24h 时间轴 & 钟表双视图 -->
+        <div class="bento-card span-5">
+          <div>
+            <div class="bento-icon">☀️</div>
+            <h3 class="bento-h3" data-zh="今日 24h 时间轴 · 钟表盘 · 随心办" data-en="24h Timeline, Clock Dial & Anytime Lists">今日 24h 时间轴 · 钟表盘 · 随心办</h3>
+            <p class="bento-p" data-zh="支持时间轴独立滚动与整页联动双模式、拖拽排期与重叠日程自动并排；划分「今日随心办」「周期性待办」与「待办池」，会前 5 分钟桌宠主动置顶提醒。" data-en="Independent timeline scrolling, drag-to-reschedule, 24h clock dial, recurring habits, weekly anytime tasks, and 5-minute pet reminders (even over fullscreen video!).">
+              支持时间轴独立滚动与整页联动双模式、拖拽排期与重叠日程自动并排；划分「今日随心办」「周期性待办」与「待办池」，会前 5 分钟桌宠主动置顶提醒。
+            </p>
+          </div>
+          <div class="mini-ui-box" style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;">
+            <div style="padding:6px 9px;border-radius:8px;background:rgba(255,138,43,0.16);border-left:3.5px solid #ff8a2b;"><strong>09:30</strong> 产品架构评审（系统日历同步）</div>
+            <div style="padding:6px 9px;border-radius:8px;background:rgba(59,130,246,0.16);border-left:3.5px solid #3b82f6;"><strong>14:00</strong> 沉浸式核心模块开发 · 2h</div>
+            <div style="padding:6px 9px;border-radius:8px;background:rgba(16,185,129,0.16);border-left:3.5px solid #10b981;"><strong>20:00</strong> 🔁 晚间有氧慢跑 30 分钟</div>
+          </div>
+        </div>
+
+        <!-- Bento 4: 长期规划总览 & 八维人生平衡看板 -->
+        <div class="bento-card span-7">
+          <div>
+            <div class="bento-icon">🏔️</div>
+            <h3 class="bento-h3" data-zh="长期规划总览 & 八维人生关注看板" data-en="Long-Term Goals & 8-Axis Life Focus Board">长期规划总览 & 八维人生关注看板</h3>
+            <p class="bento-p" data-zh="按「已打卡天数 / 目标设置总天数」精准衡量进度，热力图格子数与设置天数 1:1 对应；内置外表形象、专业能力、兴趣爱好、健康活力等八维雷达图，支持自由增删维度与直接拖拽归类。" data-en="Progress measured strictly by checked-in days / configured target days with 1:1 heatmaps, collapsible goal cards, and a drag-and-drop 8-dimension life balance radar board.">
+              按「已打卡天数 / 目标设置总天数」精准衡量进度，热力图格子数与设置天数 1:1 对应；内置外表形象、专业能力、兴趣爱好、健康活力等八维雷达图，支持自由增删维度与直接拖拽归类。
+            </p>
+          </div>
+          <div class="mini-ui-box" style="display:grid;grid-template-columns:140px 1fr;gap:14px;align-items:center;">
+            <canvas id="bento-radar" width="140" height="130"></canvas>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;">
+                <strong data-zh="点击下方方块体验打卡热力图：" data-en="Click squares to toggle check-ins:">点击下方方块体验打卡热力图：</strong>
+                <span id="demo-hm-stat" style="color:var(--accent);font-weight:800;">21 / 28 天 (75%)</span>
+              </div>
+              <div id="demo-hm" class="demo-hm-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bento 5: 精细化抠图工坊 + 24 种 AI 画风 -->
+        <div class="bento-card span-6">
+          <div>
+            <div class="bento-icon">✂️</div>
+            <h3 class="bento-h3" data-zh="精细化抠图工坊 & 24 种 AI 萌宠画风" data-en="Refined Cutout Studio & 24 AI Art Styles">精细化抠图工坊 & 24 种 AI 萌宠画风</h3>
+            <p class="bento-p" data-zh="支持上传照片、剪贴板粘贴或 12 款内置萌宠预设；原图可框选区域或单点分离主体，配备柔和橡皮擦、原图恢复笔、魔棒容差、套索保留/擦除、一键去白边、450% 缩放与 35 步撤销重做。连接免费智谱 CogView / Kolors / DALL·E / Gemini 一键生成 24 种风格萌宠。" data-en="ROI box crop & single-click subject isolation on original photos, plus 6 studio tools (Soft Eraser, Source Restore Brush, Magic Wand, Lasso Keep/Erase, 1-click Defringe, 450% Zoom & 35-step Undo) and 24 AI pet art styles.">
+              支持上传照片、剪贴板粘贴或 12 款内置萌宠预设；原图可框选区域或单点分离主体，配备柔和橡皮擦、原图恢复笔、魔棒容差、套索保留/擦除、一键去白边、450% 缩放与 35 步撤销重做。连接免费智谱 CogView / Kolors / DALL·E / Gemini 一键生成 24 种风格萌宠。
+            </p>
+          </div>
+          <div class="tag-cloud">
+            <span class="tag-chip">🎁 3D 盲盒黏土</span>
+            <span class="tag-chip">🌿 吉卜力水彩</span>
+            <span class="tag-chip">👾 16-bit 像素</span>
+            <span class="tag-chip">🖌️ 水墨国风</span>
+            <span class="tag-chip">🏷️ Q版贴纸</span>
+            <span class="tag-chip">🌃 赛博霓虹</span>
+            <span class="tag-chip">🧸 羊毛毡玩偶</span>
+            <span class="tag-chip">💎 琉璃水晶</span>
+          </div>
+        </div>
+
+        <!-- Bento 6: 随手记 + AI 目标教练 + 完美输入法/全屏体验 -->
+        <div class="bento-card span-6">
+          <div>
+            <div class="bento-icon">⚡</div>
+            <h3 class="bento-h3" data-zh="全局随手记 · AI 目标教练 · 原生丝滑体验" data-en="Global Quick Capture, AI Goal Coach & Native Polish">全局随手记 · AI 目标教练 · 原生丝滑体验</h3>
+            <p class="bento-p" data-zh="按下 ⌥ Space（Windows 为 Alt+Space）在任意软件中呼出悬浮随手记，秒记待办、备忘或今日心情复盘；AI 目标教练把模糊心愿一键拆解为里程碑与每日习惯；看全屏视频自动隐身，完美兼容中文输入法候选词框与中/繁/英/日四语切换。" data-en="Press Option+Space (Alt+Space on Windows) anywhere to jot down tasks, memos, or daily reviews. AI Goal Coach turns vague wishes into actionable habits. Auto-hides during fullscreen video and supports EN / 简中 / 繁中 / 日本語.">
+              按下 ⌥ Space（Windows 为 Alt+Space）在任意软件中呼出悬浮随手记，秒记待办、备忘或今日心情复盘；AI 目标教练把模糊心愿一键拆解为里程碑与每日习惯；看全屏视频自动隐身，完美兼容中文输入法候选词框与中/繁/英/日四语切换。
+            </p>
+          </div>
+          <div class="tag-cloud">
+            <span class="tag-chip">⌨️ ⌥ Space 全局随手记</span>
+            <span class="tag-chip">🤖 AI 长期目标拆解</span>
+            <span class="tag-chip">📅 系统日历同步</span>
+            <span class="tag-chip">🌙 每日心情复盘 & Markdown 导出</span>
+            <span class="tag-chip">🎬 全屏视频自动隐身</span>
+            <span class="tag-chip">🌏 简 / 繁 / EN / 日本語</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 四端全覆盖下载中心 -->
+    <section id="download" class="sec">
+      <div class="sec-head">
+        <div class="sec-eyebrow" data-zh="DOWNLOAD FOR ALL PLATFORMS" data-en="DOWNLOAD FOR ALL PLATFORMS">DOWNLOAD FOR ALL PLATFORMS</div>
+        <h2 class="sec-title" data-zh="四大平台全覆盖，免费开源即下即用" data-en="Available on macOS, Windows, iPhone & Android">四大平台全覆盖，免费开源即下即用</h2>
+        <p class="sec-sub" data-zh="每个安装包均 100% 纯净独立运行，无广告、无需注册账号、无云端隐私上传。" data-en="100% standalone, ad-free, no account required, all your data stays on your device.">每个安装包均 100% 纯净独立运行，无广告、无需注册账号、无云端隐私上传。</p>
+      </div>
+
+      <div class="dl-grid">
+        <!-- macOS -->
+        <div class="dl-card" id="dl-card-mac">
+          <div>
+            <div class="dl-os-icon">🍎</div>
+            <div class="dl-title">macOS 桌面版</div>
+            <div class="dl-meta" data-zh="macOS 14.0+ · Apple Silicon 原生 SwiftUI" data-en="macOS 14.0+ · Native SwiftUI (Apple Silicon)">macOS 14.0+ · Apple Silicon 原生 SwiftUI</div>
+            <p style="font-size:13px;color:var(--muted);margin:10px 0 0;" data-zh="内置 1-Click-Install.command 一键安装并自动解除首次下载安全拦截。" data-en="Includes 1-Click-Install.command to install into /Applications and clear Gatekeeper quarantine automatically.">
+              内置 1-Click-Install.command 一键安装并自动解除首次下载安全拦截。
+            </p>
+          </div>
+          <a href="https://github.com/yfcs2jf46r-sketch/PetPal/releases" target="_blank" rel="noopener" class="cta-btn" style="width:100%;font-size:13.5px;padding:10px 14px;">
+            ⬇️ <span data-zh="下载 macOS 压缩包" data-en="Download macOS .zip">下载 macOS 压缩包</span>
+          </a>
+        </div>
+
+        <!-- Windows -->
+        <div class="dl-card" id="dl-card-win">
+          <div>
+            <div class="dl-os-icon">🪟</div>
+            <div class="dl-title">Windows 桌面版</div>
+            <div class="dl-meta" data-zh="Windows 10 / 11 (64 位) · 绿色免安装" data-en="Windows 10 / 11 (64-bit) · Portable .zip">Windows 10 / 11 (64 位) · 绿色免安装</div>
+            <p style="font-size:13px;color:var(--muted);margin:10px 0 0;" data-zh="100% 复刻悬浮鼠标穿透桌宠与跨软件打字特效，解压双击 PetPal.exe 即开即用。" data-en="Full transparent floating pet, click-through & cross-app typing VFX. Unzip and run PetPal.exe.">
+              100% 复刻悬浮鼠标穿透桌宠与跨软件打字特效，解压双击 PetPal.exe 即开即用。
+            </p>
+          </div>
+          <a href="https://github.com/yfcs2jf46r-sketch/PetPal/releases" target="_blank" rel="noopener" class="cta-btn" style="width:100%;font-size:13.5px;padding:10px 14px;">
+            ⬇️ <span data-zh="下载 Windows 压缩包" data-en="Download Windows .zip">下载 Windows 压缩包</span>
+          </a>
+        </div>
+
+        <!-- iPhone / iOS -->
+        <div class="dl-card" id="dl-card-ios">
+          <div>
+            <div class="dl-os-icon">📱</div>
+            <div class="dl-title">iPhone / iPad 版</div>
+            <div class="dl-meta" data-zh="iOS 16+ · 免签全屏主屏幕独立 App" data-en="iOS 16+ · Full-Screen Home Screen App">iOS 16+ · 免签全屏主屏幕独立 App</div>
+            <p style="font-size:13px;color:var(--muted);margin:10px 0 0;" data-zh="Safari 打开后点「分享 → 添加到主屏幕」，永不掉签、全屏无地址栏、支持离线运行。" data-en="Open in Safari -> Share -> Add to Home Screen. Full-screen standalone app with offline support.">
+              Safari 打开后点「分享 → 添加到主屏幕」，永不掉签、全屏无地址栏、支持离线运行。
+            </p>
+          </div>
+          <a href="./app.html" class="cta-secondary" style="width:100%;font-size:13.5px;padding:10px 14px;">
+            🚀 <span data-zh="开启 iOS 手机版" data-en="Open iOS Web App">开启 iOS 手机版</span>
+          </a>
+        </div>
+
+        <!-- Android -->
+        <div class="dl-card" id="dl-card-and">
+          <div>
+            <div class="dl-os-icon">🤖</div>
+            <div class="dl-title">Android 安卓版</div>
+            <div class="dl-meta" data-zh="Android 10+ · 免签桌面直装 / APK 工程" data-en="Android 10+ · Direct Install PWA & APK">Android 10+ · 免签桌面直装 / APK 工程</div>
+            <p style="font-size:13px;color:var(--muted);margin:10px 0 0;" data-zh="浏览器打开即可一键安装到手机桌面离线使用，同时开源 Capacitor 原生 APK 编译工程。" data-en="Install straight to Home Screen with 1 tap for offline use, or build native APK from Capacitor source.">
+              浏览器打开即可一键安装到手机桌面离线使用，同时开源 Capacitor 原生 APK 编译工程。
+            </p>
+          </div>
+          <a href="./app.html" class="cta-secondary" style="width:100%;font-size:13.5px;padding:10px 14px;">
+            🚀 <span data-zh="开启 Android 手机版" data-en="Open Android App">开启 Android 手机版</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- 手机扫码秒装横幅 -->
+      <div class="qr-banner">
+        <div style="max-width:680px;">
+          <div style="font-size:18px;font-weight:800;margin-bottom:6px;" data-zh="📲 手机相机扫一扫，3 秒把 PetPal 装进 iPhone / 安卓桌面" data-en="📲 Scan with your phone camera to install PetPal on iPhone or Android">
+            📲 手机相机扫一扫，3 秒把 PetPal 装进 iPhone / 安卓桌面
+          </div>
+          <div style="font-size:13.5px;color:var(--muted);"
+               data-zh="包含可自由拖拽的手机悬浮萌宠、触控敲木鱼/爆燃手速体验垫、手指触屏精细抠图工坊与全部 11 大计划模块。iPhone 请用系统 Safari 扫码后点「分享 → 添加到主屏幕」。"
+               data-en="Includes touch-draggable floating pet, wooden-fish rhythm tap pad, finger cutout studio, and all 11 planner modules. On iPhone Safari, tap Share -> Add to Home Screen.">
+            包含可自由拖拽的手机悬浮萌宠、触控敲木鱼/爆燃手速体验垫、手指触屏精细抠图工坊与全部 11 大计划模块。iPhone 请用系统 Safari 扫码后点「分享 → 添加到主屏幕」。
+          </div>
+        </div>
+        <div class="qr-box" title="https://yfcs2jf46r-sketch.github.io/PetPal/app.html">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 39 39" shape-rendering="crispEdges"><rect width="39" height="39" fill="#ffffff" rx="3"/><path d="M3,3h7v1h-7zM12,3h1v1h-1zM15,3h2v1h-2zM19,3h1v1h-1zM21,3h2v1h-2zM24,3h3v1h-3zM29,3h7v1h-7zM3,4h1v1h-1zM9,4h1v1h-1zM13,4h3v1h-3zM17,4h4v1h-4zM22,4h3v1h-3zM26,4h2v1h-2zM29,4h1v1h-1zM35,4h1v1h-1zM3,5h1v1h-1zM5,5h3v1h-3zM9,5h1v1h-1zM11,5h3v1h-3zM15,5h3v1h-3zM19,5h1v1h-1zM22,5h1v1h-1zM26,5h1v1h-1zM29,5h1v1h-1zM31,5h3v1h-3zM35,5h1v1h-1zM3,6h1v1h-1zM5,6h3v1h-3zM9,6h1v1h-1zM12,6h3v1h-3zM16,6h3v1h-3zM21,6h1v1h-1zM25,6h2v1h-2zM29,6h1v1h-1zM31,6h3v1h-3zM35,6h1v1h-1zM3,7h1v1h-1zM5,7h3v1h-3zM9,7h1v1h-1zM13,7h1v1h-1zM17,7h1v1h-1zM22,7h2v1h-2zM26,7h1v1h-1zM29,7h1v1h-1zM31,7h3v1h-3zM35,7h1v1h-1zM3,8h1v1h-1zM9,8h1v1h-1zM12,8h1v1h-1zM16,8h1v1h-1zM20,8h1v1h-1zM22,8h1v1h-1zM24,8h3v1h-3zM29,8h1v1h-1zM35,8h1v1h-1zM3,9h7v1h-7zM11,9h1v1h-1zM13,9h1v1h-1zM15,9h1v1h-1zM17,9h1v1h-1zM19,9h1v1h-1zM21,9h1v1h-1zM23,9h1v1h-1zM25,9h1v1h-1zM27,9h1v1h-1zM29,9h7v1h-7zM11,10h3v1h-3zM15,10h3v1h-3zM19,10h2v1h-2zM22,10h3v1h-3zM27,10h1v1h-1zM3,11h3v1h-3zM7,11h5v1h-5zM13,11h2v1h-2zM17,11h2v1h-2zM20,11h1v1h-1zM22,11h3v1h-3zM26,11h4v1h-4zM33,11h1v1h-1zM3,12h1v1h-1zM5,12h1v1h-1zM8,12h1v1h-1zM10,12h2v1h-2zM13,12h2v1h-2zM17,12h2v1h-2zM20,12h2v1h-2zM23,12h1v1h-1zM29,12h2v1h-2zM32,12h1v1h-1zM35,12h1v1h-1zM7,13h3v1h-3zM12,13h1v1h-1zM16,13h1v1h-1zM21,13h1v1h-1zM25,13h1v1h-1zM27,13h3v1h-3zM32,13h1v1h-1zM34,13h2v1h-2zM6,14h3v1h-3zM14,14h1v1h-1zM18,14h1v1h-1zM20,14h1v1h-1zM22,14h1v1h-1zM24,14h1v1h-1zM26,14h1v1h-1zM28,14h1v1h-1zM32,14h1v1h-1zM34,14h1v1h-1zM3,15h1v1h-1zM8,15h4v1h-4zM15,15h1v1h-1zM19,15h3v1h-3zM23,15h2v1h-2zM26,15h2v1h-2zM29,15h1v1h-1zM32,15h1v1h-1zM35,15h1v1h-1zM6,16h2v1h-2zM11,16h2v1h-2zM14,16h3v1h-3zM18,16h2v1h-2zM23,16h3v1h-3zM27,16h1v1h-1zM29,16h1v1h-1zM32,16h2v1h-2zM35,16h1v1h-1zM4,17h2v1h-2zM7,17h5v1h-5zM13,17h3v1h-3zM17,17h4v1h-4zM23,17h1v1h-1zM28,17h2v1h-2zM34,17h2v1h-2zM3,18h3v1h-3zM7,18h2v1h-2zM10,18h2v1h-2zM15,18h3v1h-3zM19,18h2v1h-2zM22,18h1v1h-1zM24,18h2v1h-2zM28,18h5v1h-5zM34,18h1v1h-1zM3,19h2v1h-2zM6,19h1v1h-1zM8,19h2v1h-2zM12,19h3v1h-3zM17,19h2v1h-2zM20,19h1v1h-1zM24,19h1v1h-1zM27,19h3v1h-3zM34,19h2v1h-2zM5,20h2v1h-2zM10,20h2v1h-2zM14,20h1v1h-1zM17,20h2v1h-2zM22,20h3v1h-3zM27,20h1v1h-1zM29,20h1v1h-1zM33,20h1v1h-1zM35,20h1v1h-1zM5,21h2v1h-2zM8,21h2v1h-2zM11,21h1v1h-1zM16,21h1v1h-1zM21,21h1v1h-1zM23,21h3v1h-3zM27,21h1v1h-1zM29,21h1v1h-1zM32,21h1v1h-1zM34,21h2v1h-2zM5,22h4v1h-4zM10,22h3v1h-3zM14,22h1v1h-1zM18,22h1v1h-1zM20,22h1v1h-1zM22,22h3v1h-3zM26,22h5v1h-5zM32,22h1v1h-1zM34,22h1v1h-1zM5,23h1v1h-1zM7,23h1v1h-1zM9,23h2v1h-2zM13,23h1v1h-1zM15,23h1v1h-1zM19,23h2v1h-2zM24,23h2v1h-2zM29,23h2v1h-2zM34,23h2v1h-2zM5,24h4v1h-4zM11,24h1v1h-1zM14,24h3v1h-3zM18,24h4v1h-4zM23,24h1v1h-1zM27,24h4v1h-4zM33,24h1v1h-1zM35,24h1v1h-1zM3,25h1v1h-1zM6,25h7v1h-7zM14,25h2v1h-2zM17,25h3v1h-3zM24,25h1v1h-1zM28,25h1v1h-1zM30,25h1v1h-1zM32,25h1v1h-1zM34,25h2v1h-2zM4,26h3v1h-3zM8,26h1v1h-1zM10,26h3v1h-3zM15,26h3v1h-3zM19,26h2v1h-2zM22,26h3v1h-3zM26,26h2v1h-2zM30,26h1v1h-1zM34,26h1v1h-1zM3,27h1v1h-1zM5,27h2v1h-2zM9,27h6v1h-6zM17,27h2v1h-2zM20,27h1v1h-1zM23,27h2v1h-2zM27,27h6v1h-6zM11,28h2v1h-2zM14,28h1v1h-1zM17,28h2v1h-2zM23,28h1v1h-1zM26,28h2v1h-2zM31,28h5v1h-5zM3,29h7v1h-7zM11,29h1v1h-1zM13,29h1v1h-1zM16,29h1v1h-1zM23,29h1v1h-1zM25,29h3v1h-3zM29,29h1v1h-1zM31,29h5v1h-5zM3,30h1v1h-1zM9,30h1v1h-1zM11,30h4v1h-4zM18,30h1v1h-1zM20,30h3v1h-3zM24,30h2v1h-2zM27,30h1v1h-1zM31,30h1v1h-1zM35,30h1v1h-1zM3,31h1v1h-1zM5,31h3v1h-3zM9,31h1v1h-1zM11,31h2v1h-2zM15,31h1v1h-1zM19,31h2v1h-2zM24,31h1v1h-1zM27,31h5v1h-5zM35,31h1v1h-1zM3,32h1v1h-1zM5,32h3v1h-3zM9,32h1v1h-1zM12,32h5v1h-5zM18,32h2v1h-2zM22,32h2v1h-2zM27,32h1v1h-1zM31,32h1v1h-1zM35,32h1v1h-1zM3,33h1v1h-1zM5,33h3v1h-3zM9,33h1v1h-1zM11,33h5v1h-5zM17,33h3v1h-3zM24,33h1v1h-1zM28,33h1v1h-1zM30,33h2v1h-2zM35,33h1v1h-1zM3,34h1v1h-1zM9,34h1v1h-1zM11,34h1v1h-1zM15,34h3v1h-3zM19,34h2v1h-2zM23,34h6v1h-6zM31,34h1v1h-1zM34,34h1v1h-1zM3,35h7v1h-7zM11,35h1v1h-1zM13,35h2v1h-2zM17,35h3v1h-3zM21,35h8v1h-8zM31,35h1v1h-1zM34,35h2v1h-2z" fill="#18181b"/></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 安装与常见问题指南 -->
+    <section id="guide" class="sec">
+      <div class="sec-head">
+        <div class="sec-eyebrow" data-zh="QUICK START & FAQ" data-en="QUICK START & FAQ">QUICK START & FAQ</div>
+        <h2 class="sec-title" data-zh="新手三步安装指南" data-en="Quick Installation & Privacy FAQ">新手三步安装指南</h2>
+      </div>
+
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>
+            <span data-zh="🍎 macOS 首次打开提示「无法验证开发者」或「已损坏」怎么办？" data-en="🍎 How to open PetPal on macOS if Gatekeeper shows a warning?">🍎 macOS 首次打开提示「无法验证开发者」或「已损坏」怎么办？</span>
+            <span>▾</span>
+          </summary>
+          <div class="faq-body">
+            <div data-zh="由于独立开源应用未购买苹果企业公证，解压下载包后推荐直接【右键点击包内的 1-Click-Install.command → 选择打开】，脚本会自动将 PetPal 放入「应用程序」并清除下载隔离标记！若你已手动拖入应用程序，也可以在终端执行一行命令放行："
+                 data-en="Unzip the archive and Right-Click '1-Click-Install.command' -> Open. It automatically copies PetPal.app to /Applications and clears quarantine. Or run in Terminal:">
+              由于独立开源应用未购买苹果企业公证，解压下载包后推荐直接【右键点击包内的 1-Click-Install.command → 选择打开】，脚本会自动将 PetPal 放入「应用程序」并清除下载隔离标记！若你已手动拖入应用程序，也可以在终端执行一行命令放行：
+            </div>
+            <code class="code-line">xattr -cr /Applications/PetPal.app</code>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>
+            <span data-zh="🪟 Windows 版需要安装运行库吗？如何创建桌面快捷方式？" data-en="🪟 Does the Windows edition need installation?">🪟 Windows 版需要安装运行库吗？如何创建桌面快捷方式？</span>
+            <span>▾</span>
+          </summary>
+          <div class="faq-body"
+               data-zh="无需安装任何额外运行库！将 PetPal-v0.2.0-Windows-x64.zip 完整解压到任意文件夹后，直接双击 PetPal.exe 即可运行；双击同目录下的 Create-Desktop-Shortcut.bat 即可自动在桌面生成带暖金猫爪图标的快捷方式。若弹出蓝色 SmartScreen 提示，点「更多信息 → 仍要运行」即可。"
+               data-en="No extra runtime needed! Extract PetPal-v0.2.0-Windows-x64.zip completely and double-click PetPal.exe, or run Create-Desktop-Shortcut.bat to add the cat-paw shortcut to your Desktop.">
+            无需安装任何额外运行库！将 PetPal-v0.2.0-Windows-x64.zip 完整解压到任意文件夹后，直接双击 PetPal.exe 即可运行；双击同目录下的 Create-Desktop-Shortcut.bat 即可自动在桌面生成带暖金猫爪图标的快捷方式。若弹出蓝色 SmartScreen 提示，点「更多信息 → 仍要运行」即可。
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>
+            <span data-zh="📱 iPhone 与 Android 手机版如何获得全屏独立图标体验？" data-en="📱 How to install PetPal onto my iPhone or Android Home Screen?">📱 iPhone 与 Android 手机版如何获得全屏独立图标体验？</span>
+            <span>▾</span>
+          </summary>
+          <div class="faq-body"
+               data-zh="iPhone 用户请使用系统自带 Safari 打开上方手机版链接或扫码，点击底部中间的「分享」按钮，选择「添加到主屏幕」即可；Android 用户使用 Chrome / Edge / 系统浏览器打开后点击菜单「安装应用 / 添加到主屏幕」即可，安装后支持断网离线使用。"
+               data-en="On iPhone Safari, open the Web App link, tap the bottom Share button, and tap 'Add to Home Screen'. On Android Chrome/Edge, tap 'Install App' from the menu for full offline standalone mode.">
+            iPhone 用户请使用系统自带 Safari 打开上方手机版链接或扫码，点击底部中间的「分享」按钮，选择「添加到主屏幕」即可；Android 用户使用 Chrome / Edge / 系统浏览器打开后点击菜单「安装应用 / 添加到主屏幕」即可，安装后支持断网离线使用。
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>
+            <span data-zh="🔐 我的待办日程、API Key 和打字内容会上传到服务器吗？" data-en="🔐 Is my planner data, API key, or typing content ever uploaded?">🔐 我的待办日程、API Key 和打字内容会上传到服务器吗？</span>
+            <span>▾</span>
+          </summary>
+          <div class="faq-body"
+               data-zh="绝不上传！所有计划数据与自定义宠物图片 100% 保存在你自己的设备本地；打字手速特效仅记录敲击发生的时间点来计算频率（KPM），从底层设计上绝不读取任何按键字符；AI 功能为你可选填入自己的 API Key，仅在你点击生成时直连对应大模型官方接口。"
+               data-en="Never! All tasks, DDLs, goals, and custom pet images stay 100% locally on your device. Typing VFX only counts anonymous timestamps for KPM and never reads characters. Optional AI features connect directly from your device to your chosen LLM provider.">
+            绝不上传！所有计划数据与自定义宠物图片 100% 保存在你自己的设备本地；打字手速特效仅记录敲击发生的时间点来计算频率（KPM），从底层设计上绝不读取任何按键字符；AI 功能为你可选填入自己的 API Key，仅在你点击生成时直连对应大模型官方接口。
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span>🐾 <strong>PetPal</strong> v0.2.0</span>
+        <span>·</span>
+        <span>MIT Open Source License</span>
+      </div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;">
+        <a href="https://github.com/yfcs2jf46r-sketch/PetPal" target="_blank" rel="noopener">GitHub 源码仓库</a>
+        <a href="https://github.com/yfcs2jf46r-sketch/PetPal/releases" target="_blank" rel="noopener">Releases 历史版本</a>
+        <a href="./app.html">Web / 手机在线版</a>
+      </div>
+    </footer>
+  </div>
+
+  <script src="./website.js"></script>
 </body>
 </html>

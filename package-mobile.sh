@@ -22,7 +22,8 @@ cat > "$STAGE/README-Mobile-Install.txt" <<'EOF'
 无需 App Store 付费签名、无需担心证书 7 天过期，100% 全屏独立图标 + 断网离线运行：
 
 👉 手机浏览器直接打开在线安装地址：
-   https://yfcs2jf46r-sketch.github.io/PetPal/
+   https://yfcs2jf46r-sketch.github.io/PetPal/app.html
+   （电脑浏览器也可打开官网 https://yfcs2jf46r-sketch.github.io/PetPal/ 直接扫码）
 
 1. iPhone / iPad（请用系统自带 Safari 打开上方链接）：
    点击底部中间「分享」按钮 -> 选择「添加到主屏幕」 -> 点击右上角「添加」。

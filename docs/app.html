@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#FF8A2B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PetPal" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <title>PetPal · 萌宠与个人计划</title>
+  <link rel="stylesheet" href="./mobile.css" />
+</head>
+<body>
+  <div id="install-banner" class="install-banner hidden"></div>
+
+  <main id="mobile-main" class="mobile-main"></main>
+
+  <!-- Floating Touch-Draggable Pet Companion + Live 60fps Dual-Layer VFX -->
+  <div id="pet-float" class="pet-float">
+    <div id="pet-top-slot" class="pet-top-slot"></div>
+    <div id="pet-touch-body" class="pet-touch-body">
+      <canvas id="mpet-vfx-back" class="mpet-vfx-cv"></canvas>
+      <div id="mpet-avatar-wrap" class="mpet-avatar-wrap"></div>
+      <canvas id="mpet-vfx-front" class="mpet-vfx-cv front"></canvas>
+      <button id="mpet-menu-dot" class="mpet-menu-dot" aria-label="Pet Menu">🪄</button>
+    </div>
+  </div>
+
+  <!-- Floating Quick Capture Button -->
+  <button id="fab-qc" class="fab-qc" aria-label="Quick Capture">⚡</button>
+
+  <!-- Bottom Tab Navigation -->
+  <nav id="bottom-nav" class="bottom-nav"></nav>
+
+  <!-- Bottom Modal Sheet (Quick Capture / Pet VFX Switcher / Install Guide) -->
+  <div id="sheet-backdrop" class="sheet-backdrop hidden">
+    <div id="sheet-panel" class="sheet-panel"></div>
+  </div>
+
+  <script src="./mobile-bridge.js"></script>
+  <script type="module" src="./mobile-app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

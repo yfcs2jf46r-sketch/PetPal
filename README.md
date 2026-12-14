@@ -1,7 +1,10 @@
 # 🐾 PetPal
 
 **一只住在 macOS 桌面上的陪伴型小宠物，也是集「日程时间轴 · 项目 DDL · 长期规划 · 打字特效工坊」于一体的个人效率助手。**
-A native macOS desktop pet & all-in-one personal planner built purely with SwiftUI + AppKit (zero third-party dependencies).
+A native desktop & mobile pet companion + all-in-one personal planner across macOS, Windows, iPhone, and Android.
+
+🌐 **官方网站 Official Website**：[https://yfcs2jf46r-sketch.github.io/PetPal/](https://yfcs2jf46r-sketch.github.io/PetPal/)  
+📱 **手机/网页版直达入口 Web & Mobile App**：[https://yfcs2jf46r-sketch.github.io/PetPal/app.html](https://yfcs2jf46r-sketch.github.io/PetPal/app.html)
 
 ---
 
@@ -68,7 +71,7 @@ A native macOS desktop pet & all-in-one personal planner built purely with Swift
 ### 📱 iPhone (iOS) & 🤖 Android 手机版（免签直装独立全屏 App + 原生工程）
 包含与电脑端完全一致的 **全部 11 大功能板块**，并专为手机触屏打造了**可自由拖拽的屏幕悬浮萌宠、60 帧轮廓流火/琉璃赛博木鱼触控连点敲击垫、手指触屏精细抠图工坊与 `⚡` 一键随手记**：
 1. **3 秒免签直装（iPhone 与安卓通用 · 推荐）**：
-   用手机浏览器直接访问 👉 **[https://yfcs2jf46r-sketch.github.io/PetPal/](https://yfcs2jf46r-sketch.github.io/PetPal/)**
+   用手机浏览器直接访问 👉 **[https://yfcs2jf46r-sketch.github.io/PetPal/app.html](https://yfcs2jf46r-sketch.github.io/PetPal/app.html)**（或在电脑上打开 [PetPal 官网](https://yfcs2jf46r-sketch.github.io/PetPal/) 扫码）
    - **🍎 iPhone / iPad**：用系统 **Safari** 打开上方链接 → 点击底部 **「分享」按钮** → 选择 **「添加到主屏幕」**，即可在手机桌面生成独立猫爪图标，全屏无浏览器栏且支持断网离线使用！
    - **🤖 Android 安卓手机**：用 Chrome / Edge / 系统浏览器打开上方链接 → 点击顶部安装条或右上角菜单 **「安装应用 / 添加到主屏幕」** 即可。
 2. **编译原生 Android `.apk` / iOS Xcode `.ipa`**：项目 `mobile/` 目录已内置 Capacitor 6 跨端原生配置（`npm install && npm run init:android` / `npm run init:ios`）与云端 APK 自动打包配置 `mobile/github-action-android-apk.yml`。

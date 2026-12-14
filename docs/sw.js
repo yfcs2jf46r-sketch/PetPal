@@ -1,8 +1,11 @@
 // PetPal Offline-First Service Worker (iPhone iOS & Android Standalone App)
-const CACHE_NAME = "petpal-mobile-v0.2.0";
+const CACHE_NAME = "petpal-mobile-v0.2.1";
 const ASSETS = [
   "./",
   "./index.html",
+  "./app.html",
+  "./website.css",
+  "./website.js",
   "./manifest.webmanifest",
   "./mobile.css",
   "./mobile-bridge.js",
