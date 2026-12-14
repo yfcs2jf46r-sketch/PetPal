@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>PetPal Quick Capture</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      overflow: hidden;
+    }
+    .qc-box {
+      margin: 10px;
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: rgba(28, 30, 38, 0.96);
+      color: #f4f5f8;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .qc-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .qc-tabs {
+      display: flex;
+      gap: 6px;
+    }
+    .qc-tab {
+      border: none;
+      background: rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.75);
+      padding: 4px 11px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .qc-tab.active {
+      background: #FF8A2B;
+      color: #fff;
+    }
+    .qc-colors {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .qc-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+    .qc-dot.active { border-color: #fff; transform: scale(1.15); }
+    .qc-input, .qc-textarea {
+      width: 100%;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 10px;
+      color: #fff;
+      padding: 9px 12px;
+      font-size: 14px;
+      outline: none;
+      font-family: inherit;
+    }
+    .qc-input:focus, .qc-textarea:focus { border-color: #FF8A2B; }
+    .qc-textarea { height: 74px; resize: none; }
+    .qc-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: rgba(255,255,255,0.58);
+    }
+    .qc-time {
+      background: rgba(255,255,255,0.09);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: #fff;
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 12px;
+    }
+    .qc-save {
+      background: #FF8A2B;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 5px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="qc-box">
+    <div class="qc-top">
+      <div class="qc-tabs">
+        <button class="qc-tab active" data-mode="todo" id="tab-todo"></button>
+        <button class="qc-tab" data-mode="memo" id="tab-memo"></button>
+        <button class="qc-tab" data-mode="journal" id="tab-journal"></button>
+      </div>
+      <div id="todo-extras" style="display:flex;align-items:center;gap:8px;">
+        <input type="time" id="qc-time" class="qc-time" />
+        <div id="qc-colors" class="qc-colors"></div>
+      </div>
+    </div>
+
+    <div id="input-wrap"></div>
+
+    <div class="qc-foot">
+      <span id="qc-hint"></span>
+      <button id="qc-save" class="qc-save">Save</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { L } from "./i18n.js";
+    import { PlannerStore, URGENCY_COLORS, Day } from "./store.js";
+
+    let mode = "todo";
+    let colorIdx = 0;
+
+    const tabTodo = document.getElementById("tab-todo");
+    const tabMemo = document.getElementById("tab-memo");
+    const tabJournal = document.getElementById("tab-journal");
+    const todoExtras = document.getElementById("todo-extras");
+    const colorsEl = document.getElementById("qc-colors");
+    const timeEl = document.getElementById("qc-time");
+    const inputWrap = document.getElementById("input-wrap");
+    const hintEl = document.getElementById("qc-hint");
+    const saveBtn = document.getElementById("qc-save");
+
+    function renderUI() {
+      tabTodo.textContent = "☀️ " + L("qc.mode.todo");
+      tabMemo.textContent = "📝 " + L("qc.mode.memo");
+      tabJournal.textContent = "🌙 " + L("qc.mode.journal");
+      saveBtn.textContent = L("common.add");
+
+      document.querySelectorAll(".qc-tab").forEach((b) => {
+        b.classList.toggle("active", b.dataset.mode === mode);
+      });
+      todoExtras.style.display = mode === "todo" ? "flex" : "none";
+
+      colorsEl.innerHTML = URGENCY_COLORS.map(
+        (c) => `<button class="qc-dot ${c.id === colorIdx ? "active" : ""}" data-c="${c.id}" style="background:${c.hex}"></button>`
+      ).join("");
+      colorsEl.querySelectorAll(".qc-dot").forEach((b) => {
+        b.addEventListener("click", () => {
+          colorIdx = Number(b.dataset.c);
+          renderUI();
+          focusInput();
+        });
+      });
+
+      if (mode === "todo") {
+        hintEl.textContent = L("qc.hint.single");
+        inputWrap.innerHTML = `<input id="qc-field" class="qc-input" placeholder="${L("qc.placeholder.todo")}" />`;
+      } else {
+        hintEl.textContent = L("qc.hint.multi");
+        const ph = mode === "memo" ? L("qc.placeholder.memo") : L("qc.placeholder.journal");
+        inputWrap.innerHTML = `<textarea id="qc-field" class="qc-textarea" placeholder="${ph}"></textarea>`;
+      }
+      const field = document.getElementById("qc-field");
+      field.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          window.petpalAPI.closeQuickCapture();
+        } else if (e.key === "Enter" && (mode === "todo" || e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          submitCapture();
+        }
+      });
+      focusInput();
+    }
+
+    function focusInput() {
+      setTimeout(() => document.getElementById("qc-field")?.focus(), 20);
+    }
+
+    async function submitCapture() {
+      const field = document.getElementById("qc-field");
+      const val = (field?.value || "").trim();
+      if (!val) return;
+
+      if (mode === "todo") {
+        let startMinute = null;
+        if (timeEl.value) {
+          const [hh, mm] = timeEl.value.split(":").map(Number);
+          if (!Number.isNaN(hh) && !Number.isNaN(mm)) startMinute = hh * 60 + mm;
+        }
+        PlannerStore.addTask({ title: val, day: Day.today, startMinute, duration: 45, colorIdx });
+      } else if (mode === "memo") {
+        const lines = val.split(/\r?\n/);
+        PlannerStore.addMemo(lines[0], lines.slice(1).join("\n"));
+      } else {
+        PlannerStore.appendJournalThought(val);
+      }
+
+      await PlannerStore.saveNow();
+      field.value = "";
+      timeEl.value = "";
+      window.petpalAPI.broadcastEvent("pet-say", { text: L("qc.savedPet"), seconds: 3 });
+      window.petpalAPI.closeQuickCapture();
+    }
+
+    document.querySelectorAll(".qc-tab").forEach((b) => {
+      b.addEventListener("click", () => {
+        mode = b.dataset.mode;
+        renderUI();
+      });
+    });
+    saveBtn.addEventListener("click", submitCapture);
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") window.petpalAPI.closeQuickCapture();
+    });
+
+    (async () => {
+      await PlannerStore.init(false);
+      renderUI();
+      window.petpalAPI.onBroadcast((msg) => {
+        if (msg.type === "qc-focus") renderUI();
+      });
+    })();
+  </script>
+</body>
+</html>

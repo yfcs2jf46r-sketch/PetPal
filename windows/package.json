@@ -1,0 +1,49 @@
+{
+  "name": "petpal-windows",
+  "productName": "PetPal",
+  "version": "0.2.0",
+  "description": "PetPal Desktop Pet & Personal Planner for Windows (100% feature parity with macOS)",
+  "main": "main.js",
+  "author": "yfcs2jf46r-sketch",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.xuclaire.petpal",
+    "productName": "PetPal",
+    "artifactName": "PetPal-v${version}-Windows-${arch}-${target}.${ext}",
+    "files": [
+      "main.js",
+      "preload.js",
+      "i18n-main.json",
+      "assets/**/*",
+      "renderer/**/*"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PetPal"
+    }
+  }
+}

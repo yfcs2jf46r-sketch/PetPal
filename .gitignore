@@ -4,6 +4,10 @@ build/
 *.zip
 Package.resolved
 
+# Windows Electron build artifacts
+windows/node_modules/
+windows/dist/
+
 # Xcode / editors
 *.xcodeproj/
 *.xcworkspace/

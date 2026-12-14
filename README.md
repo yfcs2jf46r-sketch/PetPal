@@ -48,6 +48,7 @@ A native macOS desktop pet & all-in-one personal planner built purely with Swift
 
 ## 📦 下载与安装（普通用户直接下载压缩包即可使用）
 
+### 🍎 macOS 版（macOS 14.0+ · Apple Silicon）
 1. 前往 [**GitHub Releases**](https://github.com/yfcs2jf46r-sketch/PetPal/releases) 下载最新安装包 **`PetPal-v0.2.0-macOS-arm64.zip`**（或直接接收朋友发给你的该压缩包），双击解压。
 2. 解压后有两种超简单的安装方式（任选其一）：
    - **方式 A（最省心 · 一键安装）**：在解压文件夹内 **右键点击 `1-Click-Install.command` → 选择「打开」**（弹出确认框再点一次「打开」），脚本会自动将 `PetPal.app` 装入「应用程序」并自动解除 macOS 首次下载隔离拦截，随后直接启动！
@@ -57,7 +58,12 @@ A native macOS desktop pet & all-in-one personal planner built purely with Swift
      ```
 3. 启动后桌面会出现小宠物，屏幕顶部菜单栏会出现 `🐾` 图标。
 
-> **系统要求**：macOS 14.0 (Sonoma) 及以上，Apple Silicon（M1 / M2 / M3 / M4 系列 Mac）。
+### 🪟 Windows 版（Windows 10 / Windows 11 · 64 位）
+功能与 macOS 端 **100% 保持一致**（含透明桌面悬浮宠物、鼠标穿透、7 款轮廓流火/琉璃赛博木鱼打字手速特效、全局 `Alt + Space` 随手记、全屏视频自动隐身、精细化抠图工坊及全部 11 大计划模块）：
+1. 前往 [**GitHub Releases**](https://github.com/yfcs2jf46r-sketch/PetPal/releases) 下载 **`PetPal-v0.2.0-Windows-x64.zip`**（或直接把该压缩包发给用 Windows 的朋友）：
+   - **完整解压**到任意文件夹后，直接双击里面的 **`PetPal.exe`** 即可运行（免安装、零配置）！
+   - 也可双击文件夹内的 **`Create-Desktop-Shortcut.bat`**，一键在 Windows 桌面生成带猫爪图标的快捷方式并启动。
+2. 首次运行若弹出 Windows SmartScreen 蓝色提示框，点击 **「更多信息 (More info)」→「仍要运行 (Run anyway)」** 即可；启动后右下角系统托盘会出现猫爪图标，桌面上即刻出现你的小宠物。
 
 ---
 

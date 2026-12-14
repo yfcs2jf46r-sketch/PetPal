@@ -1,0 +1,52 @@
+name: Build Windows Desktop App (.exe & Portable .zip)
+
+on:
+  push:
+    paths:
+      - "windows/**"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Windows dependencies
+        working-directory: windows
+        run: npm install
+
+      - name: Build Windows NSIS Setup (.exe) & Portable (.zip)
+        working-directory: windows
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Upload Windows packages to Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PetPal-Windows-x64-Packages
+          path: |
+            windows/dist/*.exe
+            windows/dist/*.zip
+          if-no-files-found: error
+
+      - name: Publish Windows packages to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.0
+          name: "🐾 PetPal v0.2.0 — macOS & Windows Desktop Release"
+          prerelease: false
+          files: |
+            windows/dist/*.exe
+            windows/dist/*.zip

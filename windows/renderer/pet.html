@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>PetPal Desktop Pet</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 340px;
+      height: 400px;
+      overflow: hidden;
+      background: transparent;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    .pet-root {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 18px;
+      gap: 6px;
+      position: relative;
+    }
+
+    /* Speech Bubble */
+    .bubble {
+      max-width: 256px;
+      background: #ffffff;
+      color: rgba(0, 0, 0, 0.86);
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+      text-align: center;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.45;
+      position: relative;
+      z-index: 20;
+      animation: popIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .bubble::after {
+      content: "";
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-top: 8px solid #ffffff;
+    }
+    .bubble-actions {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+    .bubble-btn {
+      border: none;
+      background: #FF8A2B;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: 99px;
+      cursor: pointer;
+    }
+    .bubble-btn:hover { background: #F07616; }
+
+    /* Pinned Live DDL Countdown Badge */
+    .pinned-ddl {
+      max-width: 262px;
+      background: rgba(255, 255, 255, 0.96);
+      border-radius: 99px;
+      padding: 5px 11px;
+      box-shadow: 0 3px 11px rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: rgba(0,0,0,0.85);
+      cursor: pointer;
+      z-index: 20;
+    }
+    .pinned-ddl-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 120px;
+    }
+    .pinned-ddl-time {
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 99px;
+    }
+
+    /* Mini Today Card */
+    .mini-card {
+      width: 248px;
+      background: #ffffff;
+      color: rgba(0,0,0,0.85);
+      border-radius: 14px;
+      padding: 11px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.22);
+      z-index: 25;
+      font-size: 12px;
+      animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .mini-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      color: #FF8A2B;
+      margin-bottom: 6px;
+    }
+    .mini-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 0;
+    }
+    .mini-check {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1.8px solid #FF8A2B;
+      background: transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .mini-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 99px;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .mini-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+    .mini-open-btn {
+      width: 100%;
+      margin-top: 7px;
+      padding-top: 6px;
+      border: none;
+      border-top: 1px solid rgba(0,0,0,0.08);
+      background: transparent;
+      color: #FF8A2B;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+
+    /* Pet Stage & Dual VFX Canvases */
+    .pet-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+    }
+    .pet-stage:active { cursor: grabbing; }
+    .vfx-canvas {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    #vfx-back { z-index: 1; }
+    .pet-avatar-wrap {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: bottom center;
+    }
+    #vfx-front { z-index: 10; }
+
+    .pet-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.26));
+      pointer-events: none;
+    }
+    .pet-emoji {
+      line-height: 1;
+      filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.22));
+      pointer-events: none;
+    }
+
+    .mini-toggle-btn {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 138, 43, 0.94);
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+    .pet-stage:hover .mini-toggle-btn,
+    .mini-toggle-btn.visible {
+      opacity: 1;
+    }
+
+    .floating-heart {
+      position: absolute;
+      font-size: 20px;
+      pointer-events: none;
+      z-index: 16;
+      animation: floatUp 1.25s ease-out forwards;
+    }
+
+    @keyframes floatUp {
+      0% { transform: translate(0, -15px) scale(0.6); opacity: 1; }
+      100% { transform: translate(var(--dx), -105px) scale(1.25); opacity: 0; }
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.75); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="pet-root">
+    <div id="top-slot"></div>
+
+    <div id="pet-stage" class="pet-stage interactive-zone">
+      <canvas id="vfx-back" class="vfx-canvas"></canvas>
+      <div id="pet-avatar-wrap" class="pet-avatar-wrap">
+        <div id="pet-avatar"></div>
+      </div>
+      <canvas id="vfx-front" class="vfx-canvas"></canvas>
+      <button id="mini-toggle" class="mini-toggle-btn" title="Today">📅</button>
+    </div>
+  </div>
+
+  <script type="module" src="./pet.js"></script>
+</body>
+</html>
